@@ -47,6 +47,10 @@ voices/*.bin
 !voices/.gitkeep
 *.tmp
 
+# Ignore multi-megabyte long script raw audio files (keep reports and scripts)
+validation_samples/long_scripts/*.wav
+validation_samples/long_scripts/*.mp3
+
 # IDE & OS files
 .vscode/
 .idea/

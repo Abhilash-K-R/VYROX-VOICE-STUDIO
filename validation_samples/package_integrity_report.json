@@ -1,0 +1,80 @@
+{
+  "checks": [
+    {
+      "name": "Main Executable Exists",
+      "status": "PASSED",
+      "details": "Found E:\\GITHUB\\VYROX VOICE STUDIO\\dist\\VYROX-Voice-Studio\\VYROX-Voice-Studio.exe (90.50 MB)"
+    },
+    {
+      "name": "English FP32 ONNX Model",
+      "status": "PASSED",
+      "details": "310.45 MB"
+    },
+    {
+      "name": "English INT8 ONNX Model",
+      "status": "PASSED",
+      "details": "88.08 MB"
+    },
+    {
+      "name": "Kannada Acoustic Safetensors",
+      "status": "PASSED",
+      "details": "34.11 MB"
+    },
+    {
+      "name": "Kannada Vocoder Safetensors",
+      "status": "PASSED",
+      "details": "51.63 MB"
+    },
+    {
+      "name": "Kannada Engine Config",
+      "status": "PASSED",
+      "details": "config.json present"
+    },
+    {
+      "name": "Voice Embeddings Package",
+      "status": "PASSED",
+      "details": "26.91 MB"
+    },
+    {
+      "name": "Default Settings JSON",
+      "status": "PASSED",
+      "details": "config/default_settings.json present"
+    },
+    {
+      "name": "Data Directory 'data/projects'",
+      "status": "PASSED",
+      "details": "data/projects initialized"
+    },
+    {
+      "name": "Data Directory 'data/generated_audio'",
+      "status": "PASSED",
+      "details": "data/generated_audio initialized"
+    },
+    {
+      "name": "Data Directory 'data/temporary'",
+      "status": "PASSED",
+      "details": "data/temporary initialized"
+    },
+    {
+      "name": "No Hardcoded Absolute Paths in Config",
+      "status": "PASSED",
+      "details": "Relative path resolution strictly enforced"
+    },
+    {
+      "name": "_internal Directory Exists",
+      "status": "PASSED",
+      "details": "Runtime folder present"
+    },
+    {
+      "name": "Kokoro Internal Config JSON",
+      "status": "PASSED",
+      "details": "kokoro_onnx/config.json present in _internal"
+    },
+    {
+      "name": "Clean Environment Launch",
+      "status": "PASSED",
+      "details": "Process launched successfully with PID 13260 without crashing."
+    }
+  ],
+  "all_passed": true
+}

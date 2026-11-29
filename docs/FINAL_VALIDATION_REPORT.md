@@ -1,0 +1,3 @@
+# FINAL REAL-WORLD RELEASE VALIDATION REPORT
+
+See root document: [FINAL_VALIDATION_REPORT.md](file:///e:/GITHUB/VYROX%20VOICE%20STUDIO/FINAL_VALIDATION_REPORT.md) for the complete evidence-based report.

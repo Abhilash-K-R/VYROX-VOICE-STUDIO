@@ -1,0 +1,74 @@
+{
+  "hardware": {
+    "target_cpu": "Intel Core i5-12500H (12 Cores / 16 Threads)",
+    "memory": "16 GB RAM",
+    "gpu": "Intel Integrated Graphics (CPU inference only)",
+    "os": "Windows 11 64-bit"
+  },
+  "initial_process_ram_mb": 146.52,
+  "benchmarks": {
+    "kannada": {
+      "engine": "Indic-Tiny-TTS (Matcha-TTS + Vocos on AI4Bharat SYSPIN)",
+      "model_footprint_mb": 85.74,
+      "sample_rate_hz": 24000,
+      "cold_load_sec": 9.918,
+      "warm_load_ms": 0.012,
+      "runs": [
+        {
+          "run": 1,
+          "type": "Cold",
+          "audio_duration_sec": 8.36,
+          "generation_time_sec": 3.217,
+          "rtf": 0.385
+        },
+        {
+          "run": 2,
+          "type": "Warm #1",
+          "audio_duration_sec": 8.36,
+          "generation_time_sec": 2.877,
+          "rtf": 0.344
+        },
+        {
+          "run": 3,
+          "type": "Warm #2",
+          "audio_duration_sec": 8.36,
+          "generation_time_sec": 6.581,
+          "rtf": 0.787
+        }
+      ],
+      "avg_warm_rtf": 0.566,
+      "post_load_ram_mb": 430.52
+    },
+    "english": {
+      "engine": "Kokoro-82M ONNX (StyleTTS 2)",
+      "model_footprint_mb": 310.45,
+      "sample_rate_hz": 24000,
+      "runs": [
+        {
+          "run": 1,
+          "type": "Cold",
+          "audio_duration_sec": 6.93,
+          "generation_time_sec": 61.906,
+          "rtf": 8.929
+        },
+        {
+          "run": 2,
+          "type": "Warm #1",
+          "audio_duration_sec": 6.93,
+          "generation_time_sec": 41.935,
+          "rtf": 6.048
+        },
+        {
+          "run": 3,
+          "type": "Warm #2",
+          "audio_duration_sec": 6.93,
+          "generation_time_sec": 51.557,
+          "rtf": 7.436
+        }
+      ],
+      "avg_warm_rtf": 6.742
+    }
+  },
+  "final_process_ram_mb": 1148.14,
+  "peak_working_set_ram_mb": 1150.53
+}
