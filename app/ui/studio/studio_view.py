@@ -10,7 +10,7 @@ import soundfile as sf
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
     QPlainTextEdit, QComboBox, QSlider, QProgressBar, QFileDialog,
-    QApplication, QSplitter, QMessageBox
+    QApplication, QSplitter, QMessageBox, QScrollArea
 )
 from PySide6.QtCore import Signal, Qt, QTimer
 from app.core.configuration import Configuration
@@ -151,13 +151,20 @@ class StudioView(QWidget):
         editor_layout.addWidget(self.text_editor)
         splitter.addWidget(editor_card)
 
-        # Right: Voice & Audio Settings Panel
+        # Right: Voice & Audio Settings Panel wrapped in smooth scroll area
+        controls_scroll = QScrollArea()
+        controls_scroll.setWidgetResizable(True)
+        controls_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        controls_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        controls_scroll.setStyleSheet("background-color: transparent; border: none;")
+        controls_scroll.setFixedWidth(375)
+
         controls_card = QFrame()
         controls_card.setProperty("class", "card")
-        controls_card.setFixedWidth(360)
         controls_layout = QVBoxLayout(controls_card)
-        controls_layout.setContentsMargins(16, 16, 16, 16)
-        controls_layout.setSpacing(14)
+        controls_layout.setContentsMargins(14, 14, 14, 14)
+        controls_layout.setSpacing(10)
 
         lbl_settings = QLabel("Speech Configuration")
         lbl_settings.setProperty("class", "heading-2")
@@ -227,7 +234,7 @@ class StudioView(QWidget):
         self.combo_models = QComboBox()
         controls_layout.addWidget(self.combo_models)
 
-        controls_layout.addStretch()
+        controls_layout.addSpacing(4)
 
         # Generation Status & Progress Section
         self.lbl_progress = QLabel("Ready to generate")
@@ -292,8 +299,10 @@ class StudioView(QWidget):
         export_vbox.addLayout(exp_btns)
 
         controls_layout.addWidget(export_card)
+        controls_layout.addStretch()
 
-        splitter.addWidget(controls_card)
+        controls_scroll.setWidget(controls_card)
+        splitter.addWidget(controls_scroll)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
         main_layout.addWidget(splitter)
