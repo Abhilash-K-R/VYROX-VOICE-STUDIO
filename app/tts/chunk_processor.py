@@ -26,8 +26,8 @@ class ChunkProcessor:
         all_sentences = []
 
         for p in paragraphs:
-            # Regex splits on ., !, ? followed by space or end of string, avoiding abbreviations
-            raw_sents = re.split(r'(?<=[.!?])\s+', p)
+            # Regex splits on ., !, ?, । (danda), ॥ (double danda) followed by space or end of string
+            raw_sents = re.split(r'(?<=[.!?।॥])\s+', p)
             current_sent = ""
             for s in raw_sents:
                 s = s.strip()

@@ -1,7 +1,7 @@
 """
 Text Preprocessor for VYROX Voice Studio.
 Performs clean sentence-aware text normalization, YouTube script formatting,
-character and word counting, and script validation.
+character and word counting, and script validation for English and Kannada (ಕನ್ನಡ).
 """
 import re
 from typing import Tuple, List
@@ -10,10 +10,29 @@ from app.core.exceptions import ScriptValidationError
 class TextPreprocessor:
     """Preprocesses raw YouTube video scripts for optimal TTS synthesis."""
 
-    # Common abbreviations to prevent accidental sentence splitting
+    # Common English abbreviations to prevent accidental sentence splitting
     ABBREVIATIONS = (
         r"\b(e\.g\.|i\.e\.|mr\.|mrs\.|ms\.|dr\.|prof\.|vs\.|etc\.|inc\.|ltd\.|co\.|corp\.|dept\.|approx\.)"
     )
+
+    # Kannada Unicode block: \u0C80 to \u0CFF
+    KANNADA_REGEX = re.compile(r"[\u0C80-\u0CFF]")
+
+    @classmethod
+    def detect_language(cls, text: str) -> str:
+        """
+        Detects whether text is primarily Kannada or English.
+        Returns 'kn' if Kannada characters are present, else 'en'.
+        """
+        if not text:
+            return "en"
+        kannada_chars = len(cls.KANNADA_REGEX.findall(text))
+        return "kn" if kannada_chars > 0 else "en"
+
+    @classmethod
+    def is_kannada_text(cls, text: str) -> bool:
+        """Returns True if text contains Kannada script characters."""
+        return cls.detect_language(text) == "kn"
 
     @classmethod
     def clean_text(cls, text: str) -> str:
@@ -24,7 +43,7 @@ class TextPreprocessor:
         # Normalize newlines
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         
-        # Replace smart quotes and dashes with standard ASCII equivalents
+        # Replace smart quotes and dashes with standard equivalents
         replacements = {
             "“": '"', "”": '"', "‘": "'", "’": "'",
             "—": " - ", "–": " - ", "…": "...",
@@ -55,10 +74,10 @@ class TextPreprocessor:
 
     @classmethod
     def get_word_count(cls, text: str) -> int:
-        """Returns the word count of the text."""
+        """Returns the word count of the text (supports both English and Kannada words)."""
         if not text:
             return 0
-        words = re.findall(r"\b\w+\b", text)
+        words = re.findall(r"[\u0C80-\u0CFFa-zA-Z0-9]+", text)
         return len(words)
 
     @classmethod
@@ -67,10 +86,20 @@ class TextPreprocessor:
         return len(text.strip()) if text else 0
 
     @classmethod
-    def estimate_duration_seconds(cls, text: str, speed: float = 1.0) -> float:
-        """Estimates speech duration based on average speaking rate (~150 words per minute)."""
+    def estimate_duration_seconds(cls, text: str, speed: float = 1.0, is_kannada: Optional[bool] = None) -> float:
+        """
+        Estimates speech duration based on average speaking rate.
+        English: ~150 words per minute.
+        Kannada: ~135 words per minute.
+        """
         words = cls.get_word_count(text)
         if words == 0:
             return 0.0
-        words_per_minute = 150.0 * max(0.5, min(2.0, speed))
+            
+        if is_kannada is not None:
+            lang = "kn" if is_kannada else "en"
+        else:
+            lang = cls.detect_language(text)
+        base_wpm = 135.0 if lang == "kn" else 150.0
+        words_per_minute = base_wpm * max(0.5, min(2.0, speed))
         return (words / words_per_minute) * 60.0

@@ -1,7 +1,8 @@
 """
-TTS Inference Engine for VYROX Voice Studio.
-Wraps Kokoro-82M ONNX inference with thread-safe execution, speed modulation,
-progress reporting, cancellation tokens, and audio stitching.
+Unified TTS Inference Engine for VYROX Voice Studio.
+Orchestrates Kokoro-82M ONNX for English and Indic-Tiny-TTS for native Kannada (ಕನ್ನಡ).
+Provides thread-safe execution, speed modulation, progress callbacks, cancellation tokens,
+and seamless long-script concatenation at a unified 24,000 Hz studio sample rate.
 """
 import os
 import time
@@ -16,6 +17,7 @@ from app.tts.model_manager import ModelManager
 from app.tts.voice_manager import VoiceManager
 from app.tts.text_preprocessor import TextPreprocessor
 from app.tts.chunk_processor import ChunkProcessor
+from app.tts.kannada_engine import KannadaTTSEngine
 
 class CancellationToken:
     """Thread-safe cancellation flag for speech generation."""
@@ -33,7 +35,12 @@ class CancellationToken:
         return self._cancelled.is_set()
 
 class TTSEngine:
-    """Engine that wraps Kokoro ONNX model for high quality local speech synthesis."""
+    """
+    Unified speech synthesis engine routing requests between:
+    1. Kokoro-82M ONNX (English voices)
+    2. Indic-Tiny-TTS (Native Kannada voices)
+    Both operate at a unified 24,000 Hz float32 mono audio output.
+    """
 
     def __init__(self, model_manager: ModelManager, voice_manager: VoiceManager):
         self.model_manager = model_manager
@@ -41,12 +48,17 @@ class TTSEngine:
         self.chunk_processor = ChunkProcessor()
         self._lock = threading.Lock()
         
+        # English Engine (Kokoro)
         self._current_model_path: Optional[str] = None
         self._kokoro_instance: Optional[kokoro_onnx.Kokoro] = None
+        
+        # Kannada Engine
+        self.kannada_engine = KannadaTTSEngine(model_manager.models_dir)
+        
         self.sample_rate = 24000
 
     def load_model(self, model_name: str = "kokoro-v1.0.onnx") -> kokoro_onnx.Kokoro:
-        """Loads and caches the Kokoro ONNX model instance."""
+        """Loads and caches the Kokoro ONNX model instance for English."""
         with self._lock:
             model_path = self.model_manager.get_model_path(model_name)
             voices_path = self.voice_manager.get_voices_bin_path()
@@ -65,33 +77,44 @@ class TTSEngine:
             except Exception as e:
                 raise TTSError(f"Failed to load Kokoro ONNX model from {model_path}: {e}")
 
+    def is_kannada_voice(self, voice: str) -> bool:
+        """Determines if a voice ID belongs to the native Kannada engine."""
+        v = (voice or "").lower().strip()
+        return v.startswith("kn_") or v in ("female", "male", "deepa", "ravi")
+
     def generate_chunk(
         self,
         text: str,
         voice: str,
         speed: float = 1.0,
-        model_name: str = "kokoro-v1.0.onnx"
+        model_name: str = "kokoro-v1.0.onnx",
+        language: Optional[str] = None
     ) -> Tuple[np.ndarray, int]:
         """Synthesizes speech for a single piece of text."""
-        kokoro = self.load_model(model_name)
-        # Ensure speed is clamped between 0.5 and 2.0 as required by Kokoro
-        speed_clamped = max(0.5, min(2.0, float(speed)))
-        
-        # Clean text
         cleaned = TextPreprocessor.clean_text(text)
         if not cleaned:
             return np.zeros(0, dtype=np.float32), self.sample_rate
-            
-        try:
-            samples, sr = kokoro.create(
-                text=cleaned,
-                voice=voice,
-                speed=speed_clamped,
-                lang="en-us"
-            )
-            return samples, sr
-        except Exception as e:
-            raise TTSError(f"Generation error on text '{text[:30]}...': {e}")
+
+        # Determine language (explicit or inferred)
+        detected_lang = language or ("kn" if self.is_kannada_voice(voice) or TextPreprocessor.detect_language(cleaned) == "kn" else "en")
+
+        if detected_lang == "kn" or self.is_kannada_voice(voice):
+            # Route to Kannada Engine
+            return self.kannada_engine.generate_chunk(cleaned, voice=voice, speed=speed)
+        else:
+            # Route to English Engine (Kokoro-82M)
+            kokoro = self.load_model(model_name)
+            speed_clamped = max(0.5, min(2.0, float(speed)))
+            try:
+                samples, sr = kokoro.create(
+                    text=cleaned,
+                    voice=voice,
+                    speed=speed_clamped,
+                    lang="en-us"
+                )
+                return samples, sr
+            except Exception as e:
+                raise TTSError(f"English synthesis failed on text '{text[:30]}...': {e}")
 
     def generate_script(
         self,
@@ -99,13 +122,14 @@ class TTSEngine:
         voice: str,
         speed: float = 1.0,
         model_name: str = "kokoro-v1.0.onnx",
+        language: Optional[str] = None,
         temp_dir: str = "data/temporary",
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         cancellation_token: Optional[CancellationToken] = None
     ) -> Dict[str, Any]:
         """
         Executes complete long-script generation with chunking, progress updates,
-        cancellation support, and chunk reuse.
+        cancellation support, and chunk concatenation for English and Kannada.
         """
         valid, msg = TextPreprocessor.validate_script(script)
         if not valid:
@@ -120,7 +144,7 @@ class TTSEngine:
         start_time = time.time()
         completed_audio_parts = []
         
-        # Create silent pause between chunks (e.g. 0.25s)
+        # 0.25 second pause between chunks
         pause_samples = int(self.sample_rate * 0.25)
         pause_array = np.zeros(pause_samples, dtype=np.float32)
 
@@ -140,12 +164,13 @@ class TTSEngine:
                 status_msg = f"Generating chunk {i + 1} of {total_chunks} ({chunk['word_count']} words)..."
                 progress_callback(i, total_chunks, status_msg)
 
-            # Generate chunk
+            # Generate chunk with unified routing
             chunk_audio, sr = self.generate_chunk(
                 text=chunk["text"],
                 voice=voice,
                 speed=speed,
-                model_name=model_name
+                model_name=model_name,
+                language=language
             )
 
             # Save temporary chunk audio file

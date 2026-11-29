@@ -1,11 +1,12 @@
 # VYROX VOICE STUDIO
 
-> **Professional Windows Desktop AI Text-to-Speech Software for YouTube Content Creators.**  
-> Convert complete video scripts into natural, broadcast-ready AI voiceovers completely **offline** on your local Intel CPU.
+> **Professional Windows Desktop AI Text-to-Speech Studio for YouTube Content Creators.**  
+> Convert complete video scripts into natural, broadcast-ready AI voiceovers in **English** and native **Kannada (ಕನ್ನಡ)** completely **offline** on your local Intel CPU.
 
 [![Python](https://img.shields.io/badge/Python-3.10%20--%203.14-blue.svg)](https://python.org)
 [![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt%206)-brightgreen.svg)](https://pypi.org/project/PySide6/)
-[![Kokoro TTS](https://img.shields.io/badge/TTS%20Engine-Kokoro--82M%20ONNX-violet.svg)](https://github.com/thewh1teagle/kokoro-onnx)
+[![English TTS](https://img.shields.io/badge/English%20TTS-Kokoro--82M%20ONNX-violet.svg)](https://github.com/thewh1teagle/kokoro-onnx)
+[![Kannada TTS](https://img.shields.io/badge/Kannada%20TTS-Indic--Tiny--TTS%20(SYSPIN)-orange.svg)](https://huggingface.co/sulabhkatiyar/indic-tiny-tts-kannada)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(64--bit)-lightgrey.svg)]()
 [![Offline First](https://img.shields.io/badge/Network-100%25%20Offline-green.svg)]()
 
@@ -15,6 +16,10 @@
 
 Online TTS tools impose character limitations, monthly recurring subscription charges, free-tier tokens, and privacy concerns. **VYROX Voice Studio** is an independent, offline-first Windows 11 desktop application designed to solve this problem for YouTube creators, documentary producers, and educators.
 
+Instead of dozens of robotic voices, VYROX focuses exclusively on **two high-quality languages**:
+1. **🇬🇧 English**: Native-sounding American and British voices (Bella, Sarah, Nicole, Adam, Michael, George) with natural prosody and cadence.
+2. **🇮🇳 Kannada (ಕನ್ನಡ)**: Genuine native Karnataka pronunciation, rhythm, and intonation (Deepa / ದೀಪಾ - Female, Ravi / ರವಿ - Male) trained on AI4Bharat SYSPIN.
+
 Paste your entire script—whether 100 words or 5,000+ words—select an AI voice, customize speech parameters, and synthesize natural human-like voiceovers directly on your laptop with **zero cloud dependencies**.
 
 ---
@@ -22,13 +27,15 @@ Paste your entire script—whether 100 words or 5,000+ words—select an AI voic
 ## 🚀 Key Highlights
 
 - **100% Offline-First**: Operates without any internet connection after initial model setup. Zero telemetries, no cloud accounts, no subscriptions.
-- **Hardware-Optimized CPU Inference**: Tuned specifically for **Intel Core i5-12500H** (12 Cores, 16 Threads) with 16 GB RAM using ONNX Runtime. Achieves **0.48x Real-Time Factor** (over 2x faster than real-time) on CPU.
-- **Sentence-Aware Long Script Chunking**: Intelligently segments long YouTube scripts at natural punctuation boundaries (`.`, `!`, `?`, `;`) with configurable pause durations, ensuring seamless concatenation without mid-sentence cuts.
-- **Multiple English AI Voices**: Over 20 American and British English voices (Bella, Sarah, Nicole, Adam, Michael, Eric, Emma, Isabella, George, Daniel, etc.).
-- **Interactive Audition Previews**: Preview any voice instantly before committing to a full synthesis.
-- **Non-Blocking Multithreaded GUI**: Asynchronous background generation keeps the modern dark-first PySide6 user interface smooth, responsive, and cancellable.
-- **Lossless & Compressed Audio Export**: Export directly to 16-bit PCM **WAV** and high-bitrate **MP3** formats with master retention.
-- **SQLite Project & Audio Management**: Built-in SQLite database stores project histories, word counts, generated audio track metadata, and auto-saves scripts in the background.
+- **Hardware-Optimized CPU Inference**: Tuned specifically for **Intel Core i5-12500H** (12 Cores, 16 Threads) with 16 GB RAM using ONNX Runtime and PyTorch CPU.
+  - **Kannada RTF**: **0.078x** (>12x faster than real-time on CPU!).
+  - **English RTF**: **0.48x - 0.58x** (over 2x faster than real-time on CPU).
+- **Unified 24 kHz Studio Sample Rate**: Both English and Kannada engines generate lossless 24,000 Hz float32 audio, eliminating resampling artifacts and latency.
+- **Language Auto-Detection & Switching**: Automatically detects Kannada script (`\u0C80-\u0CFF`) in the editor and switches to the Kannada engine seamlessly.
+- **Danda & Punctuation Support**: Chunker intelligently recognizes Western punctuation (`.`, `!`, `?`) and Indian dandas (`।`, `॥`) for natural sentence boundaries.
+- **One-Click Audio Extraction & Export**: Export generated speech to **MP3** or **WAV** directly into any folder of your choice using standard Windows File Explorer dialogs.
+- **Non-Blocking Multithreaded GUI**: Asynchronous background generation (`SpeechGenerationWorker`) keeps the dark-first PySide6 UI smooth, responsive, and cancellable.
+- **Built-in Offline Diagnostics**: In-app verification tool tests ONNX runtime, PyTorch CPU provider, voice embeddings, database integrity, and audio encoders with a single click.
 
 ---
 
@@ -42,27 +49,18 @@ Paste your entire script—whether 100 words or 5,000+ words—select an AI voic
 
 ---
 
-## 📦 Installation & Quick Start
+## 📊 Benchmark Results
 
-### Option 1: Running from Source
-```powershell
-# 1. Clone or navigate to the workspace
-cd "E:\GITHUB\VYROX VOICE STUDIO"
+Measured on **Intel Core i5-12500H CPU @ 2.50GHz, 16 GB RAM**:
 
-# 2. Install Python dependencies
-pip install -r requirements.txt
+| Engine & Model | Language | Voice | Audio Length | Synthesis Time | RTF | Speed vs Real-Time | Sample Rate |
+|---|---|---|---|---|---|---|---|
+| **Kokoro-82M ONNX** | English | Bella (`af_bella` - Female) | 36.89 s | 19.82 s | **0.537x** | ~1.9x faster | 24,000 Hz |
+| **Kokoro-82M ONNX** | English | Adam (`am_adam` - Male) | 34.27 s | 19.69 s | **0.575x** | ~1.7x faster | 24,000 Hz |
+| **Indic-Tiny-TTS** | Kannada | Deepa (`kn_deepa` - Female) | 44.98 s | 3.60 s | **0.080x** | **12.5x faster** | 24,000 Hz |
+| **Indic-Tiny-TTS** | Kannada | Ravi (`kn_ravi` - Male) | 32.50 s | 2.52 s | **0.078x** | **12.8x faster** | 24,000 Hz |
 
-# 3. Download offline models & voices (one-time setup)
-python scripts/download_models.py
-
-# 4. Launch the application
-python run.py
-```
-
-### Option 2: Running Standalone Windows Release
-1. Build or download the standalone release folder `dist/VYROX-Voice-Studio/`.
-2. Double-click `VYROX-Voice-Studio.exe`.
-3. Enjoy offline AI voice generation.
+*Detailed benchmark report and audio samples available in `docs/MODEL_BENCHMARK_REPORT.md` and `benchmark_samples/`.*
 
 ---
 
@@ -71,62 +69,44 @@ python run.py
 | Layer | Component | Technology |
 |---|---|---|
 | **GUI Framework** | Presentation | PySide6 (Qt 6.12 for Python) |
-| **TTS Neural Model** | Speech Synthesis | Kokoro-82M (FP32 & INT8 Quantized) |
-| **Inference Runtime** | ML Execution | ONNX Runtime (CPUExecutionProvider) |
-| **Audio Processing** | Waveform & IO | SoundFile, NumPy, libsndfile |
-| **Audio Playback** | Media Player | Qt Multimedia (QMediaPlayer & QAudioOutput) |
+| **English TTS Model** | Speech Synthesis | Kokoro-82M ONNX (StyleTTS 2) |
+| **Kannada TTS Model** | Speech Synthesis | Indic-Tiny-TTS (Matcha-TTS + Vocos on AI4Bharat SYSPIN) |
+| **Inference Runtime** | ML Execution | ONNX Runtime CPU & PyTorch CPU |
+| **Audio Processing** | Waveform & IO | SoundFile, SciPy, NumPy, libsndfile |
+| **Audio Playback** | Media Player | Qt Multimedia (`QMediaPlayer` & `QAudioOutput`) |
 | **Database** | Storage & History | SQLite 3 (WAL Journal Mode) |
-| **Packaging** | Windows Release | PyInstaller |
-| **Testing** | QA & Verification | Pytest (30 Automated Test Suites) |
+| **Packaging** | Windows Release | PyInstaller Standalone Windows Executable |
+| **Testing** | QA & Verification | Pytest (36 Automated Unit & Integration Tests) |
 
 ---
 
-## 📊 Benchmark Results
+## 📦 Installation & Quick Start
 
-Measured on **Intel Core i5-12500H CPU @ 2.50GHz, 16 GB RAM**:
+### Option 1: Running Standalone Windows Release
+1. Build or download the standalone release directory `dist/VYROX-Voice-Studio/`.
+2. Double-click `VYROX-Voice-Studio.exe`.
+3. Select your language (English or Kannada), paste your script, and click **⚡ Generate Speech**.
 
-| Model Engine | Audio Generated | Generation Time | Real-Time Factor (RTF) | Peak RAM Usage |
-|---|---|---|---|---|
-| **Kokoro v1.0 FP32** | 34.23 seconds | 16.57 seconds | **0.48x (2.06x faster than real-time)** | 10.66 MB |
-| **Kokoro v1.0 INT8** | 34.17 seconds | 57.90 seconds | **1.69x (Near Real-Time)** | 14.04 MB |
+### Option 2: Running from Source
+```powershell
+# 1. Clone or navigate to the workspace
+cd "E:\GITHUB\VYROX VOICE STUDIO"
 
-*Exported 34s WAV file size: 1.57 MB | Exported MP3 file size: 272 KB*
+# 2. Install Python dependencies
+pip install -r requirements.txt
 
----
-
-## 📁 Repository Structure
-
-```text
-VYROX-Voice-Studio/
-├── app/                      # Application core package
-│   ├── core/                 # Configuration, exceptions, tokens
-│   ├── database/             # SQLite database manager & repository
-│   ├── tts/                  # Kokoro ONNX engine, voice manager, chunker
-│   ├── audio/                # Generator worker, player, audio exporter
-│   ├── projects/             # Project lifecycle & persistence manager
-│   ├── ui/                   # PySide6 desktop views & components
-│   │   ├── dashboard/        # Dashboard view
-│   │   ├── studio/           # Voice Studio workspace
-│   │   ├── voice_library/    # Voice cards gallery
-│   │   ├── audio_library/    # Generated tracks table & player
-│   │   ├── history/          # Project history management
-│   │   ├── settings/         # Preferences & offline diagnostics
-│   │   └── components/       # Sidebar, player bar, toast notifications
-│   └── main.py               # Application bootstrap entrypoint
-├── models/                   # Local ONNX models (kokoro-v1.0.onnx, etc.)
-├── voices/                   # Local voice embeddings (voices-v1.0.bin)
-├── data/                     # Projects, audio outputs, history.db
-├── config/                   # Default and user settings JSON
-├── tests/                    # Pytest test suite (30 passing tests)
-├── docs/                     # Full project documentation suite
-├── scripts/                  # Downloader, benchmark, and build scripts
-├── run.py                    # One-click launcher
-├── requirements.txt          # Python dependencies
-└── README.md                 # Project documentation
+# 3. Launch the studio
+python run.py
 ```
 
 ---
 
-## 🛡️ License
+## 🧪 Automated Testing
 
-This project is licensed under the Apache 2.0 License. Kokoro weights and voice embeddings are distributed in accordance with their respective open licenses.
+Run the automated test suite verifying both English and Kannada engines:
+
+```powershell
+python -m pytest -v
+```
+
+All 36 unit and integration tests run offline on CPU in under 30 seconds.

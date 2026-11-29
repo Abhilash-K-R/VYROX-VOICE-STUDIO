@@ -1,6 +1,7 @@
 """
 Voice Library View for VYROX Voice Studio.
-Visual gallery of all installed AI voices with filtering, previews, and 1-click selection.
+Visual gallery of all installed AI voices with language filtering (English & Kannada),
+audition previews, and 1-click selection into Voice Studio.
 """
 import os
 import soundfile as sf
@@ -31,29 +32,40 @@ class VoiceCard(QFrame):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)
 
-        # Top Row: Name and Gender/Accent badges
+        # Top Row: Name and Language/Gender badges
         top_row = QHBoxLayout()
         lbl_name = QLabel(self.voice_info["name"])
         lbl_name.setProperty("class", "heading-2")
         top_row.addWidget(lbl_name)
         top_row.addStretch()
 
-        badge_accent = QLabel(f"{self.voice_info['accent']} {self.voice_info['gender']}")
-        badge_accent.setProperty("class", "badge")
-        top_row.addWidget(badge_accent)
+        lang_code = self.voice_info.get("language_code", "en")
+        if lang_code == "kn":
+            badge_lang = QLabel("🇮🇳 Kannada")
+            badge_lang.setStyleSheet("background-color: rgba(35, 134, 54, 0.25); color: #3fb950; border: 1px solid #238636; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
+        else:
+            badge_lang = QLabel("🇬🇧 English")
+            badge_lang.setStyleSheet("background-color: rgba(31, 111, 235, 0.25); color: #58a6ff; border: 1px solid #1f6feb; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
+        top_row.addWidget(badge_lang)
+
+        badge_gender = QLabel(self.voice_info["gender"])
+        badge_gender.setProperty("class", "badge")
+        top_row.addWidget(badge_gender)
         layout.addLayout(top_row)
 
         # Style description
         lbl_style = QLabel(f"🎙️  {self.voice_info['style']}")
-        lbl_style.setStyleSheet("color: #a371f7; font-weight: 500; font-size: 12px;")
+        lbl_style.setStyleSheet("color: #a371f7; font-weight: 600; font-size: 12px;")
         layout.addWidget(lbl_style)
 
-        # Subtitle / Voice ID
-        lbl_id = QLabel(f"ID: {self.voice_info['id']}")
-        lbl_id.setProperty("class", "muted")
-        layout.addWidget(lbl_id)
+        # Voice Description / Purpose
+        desc = self.voice_info.get("description", f"Natural {self.voice_info['gender']} voice.")
+        lbl_desc = QLabel(desc)
+        lbl_desc.setWordWrap(True)
+        lbl_desc.setProperty("class", "muted")
+        layout.addWidget(lbl_desc)
 
-        layout.addSpacing(6)
+        layout.addSpacing(4)
 
         # Action Buttons
         btn_row = QHBoxLayout()
@@ -64,7 +76,7 @@ class VoiceCard(QFrame):
         self.btn_preview.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_preview.clicked.connect(lambda: self.preview_requested.emit(self.voice_info["id"]))
 
-        self.btn_use = QPushButton("Use in Studio")
+        self.btn_use = QPushButton("⚡ Use in Studio")
         self.btn_use.setProperty("class", "btn-primary")
         self.btn_use.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_use.clicked.connect(lambda: self.use_voice_requested.emit(self.voice_info["id"]))
@@ -101,7 +113,7 @@ class VoiceLibraryView(QWidget):
         title_box.setSpacing(4)
         lbl_title = QLabel("Voice Library")
         lbl_title.setProperty("class", "heading-1")
-        lbl_subtitle = QLabel("Browse, audition, and select from installed offline AI voices.")
+        lbl_subtitle = QLabel("Browse, audition, and select from natural English and native Kannada (ಕನ್ನಡ) voices.")
         lbl_subtitle.setProperty("class", "muted")
         title_box.addWidget(lbl_title)
         title_box.addWidget(lbl_subtitle)
@@ -110,16 +122,16 @@ class VoiceLibraryView(QWidget):
 
         # Search Bar
         self.edit_search = QLineEdit()
-        self.edit_search.setPlaceholderText("🔍 Search voice name or style...")
+        self.edit_search.setPlaceholderText("🔍 Search voice name, style...")
         self.edit_search.setFixedWidth(220)
         self.edit_search.textChanged.connect(self._apply_filters)
         header_layout.addWidget(self.edit_search)
 
-        # Accent Filter
-        self.combo_accent = QComboBox()
-        self.combo_accent.addItems(["All Accents", "American", "British"])
-        self.combo_accent.currentIndexChanged.connect(self._apply_filters)
-        header_layout.addWidget(self.combo_accent)
+        # Language Filter
+        self.combo_lang = QComboBox()
+        self.combo_lang.addItems(["All Languages", "🇬🇧 English", "🇮🇳 Kannada (ಕನ್ನಡ)"])
+        self.combo_lang.currentIndexChanged.connect(self._apply_filters)
+        header_layout.addWidget(self.combo_lang)
 
         # Gender Filter
         self.combo_gender = QComboBox()
@@ -151,7 +163,7 @@ class VoiceLibraryView(QWidget):
 
     def _apply_filters(self):
         query = self.edit_search.text().lower().strip()
-        accent_filter = self.combo_accent.currentText()
+        lang_filter = self.combo_lang.currentText()
         gender_filter = self.combo_gender.currentText()
 
         # Clear existing grid
@@ -165,10 +177,17 @@ class VoiceLibraryView(QWidget):
         for v in self._all_voices:
             if query and (query not in v["name"].lower() and query not in v["style"].lower() and query not in v["id"].lower()):
                 continue
-            if accent_filter != "All Accents" and v["accent"] != accent_filter:
+            
+            # Language filter
+            if "English" in lang_filter and v.get("language_code") != "en":
                 continue
+            if "Kannada" in lang_filter and v.get("language_code") != "kn":
+                continue
+
+            # Gender filter
             if gender_filter != "All Genders" and v["gender"] != gender_filter:
                 continue
+
             filtered.append(v)
 
         columns = 3
@@ -182,8 +201,13 @@ class VoiceLibraryView(QWidget):
 
     def _preview_voice(self, voice_id: str):
         """Auditions the chosen voice."""
-        preview_text = f"Hi there! This is a preview of the {voice_id} AI voice model in VYROX Voice Studio."
-        self.status_message_requested.emit(f"Generating preview for {voice_id}...", "info")
+        is_kn = self.engine.is_kannada_voice(voice_id)
+        if is_kn:
+            preview_text = "ನಮಸ್ಕಾರ! ಇದು ವೈರಾಕ್ಸ್ ವಾಯ್ಸ್ ಸ್ಟುಡಿಯೋದ ನೈಸರ್ಗಿಕ ಕನ್ನಡ ಧ್ವನಿ."
+        else:
+            preview_text = "Hello! This is a preview of my voice in VYROX Voice Studio."
+
+        self.status_message_requested.emit(f"Generating voice preview for {voice_id}...", "info")
 
         def on_done(res):
             audio = res.get("audio")
@@ -205,6 +229,7 @@ class VoiceLibraryView(QWidget):
             voice=voice_id,
             speed=1.0,
             model_name="kokoro-v1.0.onnx",
+            language="kn" if is_kn else "en",
             temp_dir="data/temporary"
         )
         self._preview_worker.generation_finished.connect(on_done)

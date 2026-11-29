@@ -9,22 +9,36 @@ import time
 
 MODELS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
 VOICES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "voices"))
+KANNADA_DIR = os.path.join(MODELS_DIR, "kannada")
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(VOICES_DIR, exist_ok=True)
+os.makedirs(KANNADA_DIR, exist_ok=True)
 
 DOWNLOADS = [
     {
         "name": "kokoro-v1.0.onnx",
         "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
         "dest": os.path.join(MODELS_DIR, "kokoro-v1.0.onnx"),
-        "desc": "Kokoro-82M Full Precision ONNX Model"
+        "desc": "Kokoro-82M Full Precision English ONNX Model"
     },
     {
         "name": "voices-v1.0.bin",
         "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
         "dest": os.path.join(VOICES_DIR, "voices-v1.0.bin"),
-        "desc": "Voice Embeddings Package v1.0"
+        "desc": "Voice Embeddings Package v1.0 (English Voices)"
+    },
+    {
+        "name": "model.safetensors",
+        "url": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-kannada/resolve/main/model.safetensors",
+        "dest": os.path.join(KANNADA_DIR, "model.safetensors"),
+        "desc": "Indic-Tiny-TTS Kannada Acoustic Model (AI4Bharat SYSPIN)"
+    },
+    {
+        "name": "vocoder.safetensors",
+        "url": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-kannada/resolve/main/vocoder.safetensors",
+        "dest": os.path.join(KANNADA_DIR, "vocoder.safetensors"),
+        "desc": "Indic-Tiny-TTS Kannada Vocos Vocoder (24kHz)"
     }
 ]
 

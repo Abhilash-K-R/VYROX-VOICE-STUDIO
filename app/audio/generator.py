@@ -1,6 +1,7 @@
 """
 Background Speech Generation Worker for PySide6.
 Executes TTS inference asynchronously off the main Qt UI thread.
+Supports English and native Kannada (ಕನ್ನಡ) speech generation.
 """
 from PySide6.QtCore import QThread, Signal
 from typing import Optional, Dict, Any
@@ -22,6 +23,7 @@ class SpeechGenerationWorker(QThread):
         voice: str,
         speed: float = 1.0,
         model_name: str = "kokoro-v1.0.onnx",
+        language: Optional[str] = None,
         temp_dir: str = "data/temporary",
         parent=None
     ):
@@ -31,6 +33,7 @@ class SpeechGenerationWorker(QThread):
         self.voice = voice
         self.speed = speed
         self.model_name = model_name
+        self.language = language
         self.temp_dir = temp_dir
         self.cancellation_token = CancellationToken()
 
@@ -49,6 +52,7 @@ class SpeechGenerationWorker(QThread):
                 voice=self.voice,
                 speed=self.speed,
                 model_name=self.model_name,
+                language=self.language,
                 temp_dir=self.temp_dir,
                 progress_callback=on_progress,
                 cancellation_token=self.cancellation_token
@@ -58,6 +62,5 @@ class SpeechGenerationWorker(QThread):
                 self.generation_cancelled.emit()
             else:
                 self.generation_finished.emit(result)
-
         except Exception as e:
             self.generation_failed.emit(str(e))

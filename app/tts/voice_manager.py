@@ -1,49 +1,71 @@
 """
 Voice Manager for VYROX Voice Studio.
-Discovers, catalogs, and categorizes AI voices from local voice packages.
+Discovers, catalogs, and categorizes AI voices for English and Kannada (ಕನ್ನಡ).
 """
 import os
 import numpy as np
 from typing import List, Dict, Optional, Any
 from app.core.exceptions import VoiceNotFoundError
+from app.tts.kannada_engine import KANNADA_VOICE_METADATA
 
-# Detailed voice metadata for Kokoro v1.0 English voices
-VOICE_METADATA: Dict[str, Dict[str, str]] = {
+# Detailed voice metadata for English voices (Kokoro v1.0)
+ENGLISH_VOICE_METADATA: Dict[str, Dict[str, Any]] = {
     # American Female
-    "af_bella": {"name": "Bella", "gender": "Female", "accent": "American", "style": "Warm & Natural Narrator", "popular": True},
-    "af_sarah": {"name": "Sarah", "gender": "Female", "accent": "American", "style": "Professional & Articulate", "popular": True},
-    "af_nicole": {"name": "Nicole", "gender": "Female", "accent": "American", "style": "Casual & Conversational", "popular": False},
-    "af_sky": {"name": "Sky", "gender": "Female", "accent": "American", "style": "Clear & Youthful", "popular": False},
-    "af_alloy": {"name": "Alloy", "gender": "Female", "accent": "American", "style": "Energetic & Direct", "popular": False},
-    "af_jessica": {"name": "Jessica", "gender": "Female", "accent": "American", "style": "Friendly & Engaging", "popular": False},
-    "af_river": {"name": "River", "gender": "Female", "accent": "American", "style": "Calm & Relaxed", "popular": False},
-    "af_kore": {"name": "Kore", "gender": "Female", "accent": "American", "style": "Storyteller & Expressive", "popular": False},
+    "af_bella": {
+        "id": "af_bella", "name": "Bella", "gender": "Female", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Warm & Natural Narrator", "popular": True,
+        "description": "Warm, natural, and expressive American female voice. Highly engaging for YouTube storytelling."
+    },
+    "af_sarah": {
+        "id": "af_sarah", "name": "Sarah", "gender": "Female", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Professional & Articulate", "popular": True,
+        "description": "Clear, professional, and articulate corporate or educational female narrator."
+    },
+    "af_nicole": {
+        "id": "af_nicole", "name": "Nicole", "gender": "Female", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Casual & Conversational", "popular": False,
+        "description": "Youthful, modern, and casual American conversational style."
+    },
+    "af_sky": {
+        "id": "af_sky", "name": "Sky", "gender": "Female", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Clear & Youthful", "popular": False,
+        "description": "Bright, clear, and energetic tone."
+    },
     
     # American Male
-    "am_adam": {"name": "Adam", "gender": "Male", "accent": "American", "style": "Authoritative & Confident", "popular": True},
-    "am_michael": {"name": "Michael", "gender": "Male", "accent": "American", "style": "Deep & Documentary", "popular": True},
-    "am_echo": {"name": "Echo", "gender": "Male", "accent": "American", "style": "Polished & Radio", "popular": False},
-    "am_eric": {"name": "Eric", "gender": "Male", "accent": "American", "style": "Friendly & Tech Review", "popular": True},
-    "am_liam": {"name": "Liam", "gender": "Male", "accent": "American", "style": "Modern & Dynamic", "popular": False},
-    "am_onyx": {"name": "Onyx", "gender": "Male", "accent": "American", "style": "Rich & Cinematic", "popular": False},
-    "am_puck": {"name": "Puck", "gender": "Male", "accent": "American", "style": "Playful & Vibrant", "popular": False},
-    "am_fenrir": {"name": "Fenrir", "gender": "Male", "accent": "American", "style": "Bold & Epic", "popular": False},
-
+    "am_adam": {
+        "id": "am_adam", "name": "Adam", "gender": "Male", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Authoritative & Confident", "popular": True,
+        "description": "Deep, confident, and authoritative American male voice for tech and business videos."
+    },
+    "am_michael": {
+        "id": "am_michael", "name": "Michael", "gender": "Male", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Documentary & Storyteller", "popular": True,
+        "description": "Resonant, cinematic documentary voice with excellent pacing."
+    },
+    "am_eric": {
+        "id": "am_eric", "name": "Eric", "gender": "Male", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Friendly Tech Review", "popular": True,
+        "description": "Approachable, conversational tech reviewer cadence."
+    },
+    
     # British Female
-    "bf_emma": {"name": "Emma", "gender": "Female", "accent": "British", "style": "Refined & Sophisticated", "popular": True},
-    "bf_isabella": {"name": "Isabella", "gender": "Female", "accent": "British", "style": "Graceful & Eloquent", "popular": True},
-    "bf_alice": {"name": "Alice", "gender": "Female", "accent": "British", "style": "Gentle & Clear", "popular": False},
-    "bf_lily": {"name": "Lily", "gender": "Female", "accent": "British", "style": "Melodic & Bright", "popular": False},
+    "bf_emma": {
+        "id": "bf_emma", "name": "Emma", "gender": "Female", "language": "English", "language_code": "en",
+        "accent": "British", "style": "Refined & Sophisticated", "popular": True,
+        "description": "Elegant British female narrator with impeccable diction."
+    },
 
     # British Male
-    "bm_george": {"name": "George", "gender": "Male", "accent": "British", "style": "Classic & Distinguished", "popular": True},
-    "bm_fable": {"name": "Fable", "gender": "Male", "accent": "British", "style": "Literary & Atmospheric", "popular": False},
-    "bm_lewis": {"name": "Lewis", "gender": "Male", "accent": "British", "style": "Scholarly & Composed", "popular": False},
-    "bm_daniel": {"name": "Daniel", "gender": "Male", "accent": "British", "style": "Modern British Professional", "popular": True},
+    "bm_george": {
+        "id": "bm_george", "name": "George", "gender": "Male", "language": "English", "language_code": "en",
+        "accent": "British", "style": "Classic & Distinguished", "popular": True,
+        "description": "Distinguished BBC-style classical British male voice."
+    }
 }
 
 class VoiceManager:
-    """Manages voice discovery, cataloging, and retrieval."""
+    """Manages voice discovery, cataloging, and retrieval across English and Kannada."""
     
     def __init__(self, voices_dir: str):
         self.voices_dir = os.path.abspath(voices_dir)
@@ -53,7 +75,6 @@ class VoiceManager:
     def get_voices_bin_path(self) -> str:
         """Returns path to voices-v1.0.bin or raises VoiceNotFoundError."""
         if not os.path.exists(self.voices_bin_path):
-            # Check any .bin or .npz in voices_dir
             if os.path.exists(self.voices_dir):
                 for f in os.listdir(self.voices_dir):
                     if f.endswith(".bin") or f.endswith(".npz"):
@@ -61,72 +82,62 @@ class VoiceManager:
             raise VoiceNotFoundError(f"Voice embeddings package not found in {self.voices_dir}")
         return self.voices_bin_path
 
-    def get_installed_voice_ids(self) -> List[str]:
-        """Loads and returns voice IDs from the voice binary."""
-        if self._cached_voices is not None:
-            return self._cached_voices
-            
-        try:
-            bin_path = self.get_voices_bin_path()
-            data = np.load(bin_path)
-            self._cached_voices = list(sorted(data.keys()))
-            return self._cached_voices
-        except Exception as e:
-            # Fallback to predefined English voices
-            print(f"Warning: Could not load voices from binary: {e}")
-            return list(VOICE_METADATA.keys())
-
-    def list_voices(self, filter_accent: Optional[str] = None, filter_gender: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Returns rich list of voice records for the UI."""
-        installed_ids = self.get_installed_voice_ids()
+    def list_voices(
+        self,
+        filter_language: Optional[str] = None,
+        filter_gender: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Returns rich list of voice records for the UI.
+        filter_language: 'en', 'kn', or None for all.
+        filter_gender: 'Female', 'Male', or None for all.
+        """
         voices = []
-        
-        for voice_id in installed_ids:
-            # Focus on English voices (af, am, bf, bm)
-            prefix = voice_id[:2]
-            if prefix not in ("af", "am", "bf", "bm"):
-                continue
-                
-            meta = VOICE_METADATA.get(voice_id, {
-                "name": voice_id.replace("_", " ").title(),
-                "gender": "Female" if voice_id.startswith(("af", "bf")) else "Male",
-                "accent": "British" if voice_id.startswith(("bf", "bm")) else "American",
-                "style": "Natural Voice",
-                "popular": False
-            })
-            
-            if filter_accent and meta["accent"].lower() != filter_accent.lower():
-                continue
-            if filter_gender and meta["gender"].lower() != filter_gender.lower():
-                continue
-                
-            voices.append({
-                "id": voice_id,
-                "name": meta["name"],
-                "gender": meta["gender"],
-                "accent": meta["accent"],
-                "style": meta["style"],
-                "popular": meta.get("popular", False),
-                "display_name": f"{meta['name']} ({meta['accent']} {meta['gender']}) - {meta['style']}"
-            })
-            
+
+        # 1. Kannada Voices
+        if filter_language in (None, "kn", "kannada", "all"):
+            for v_id, meta in KANNADA_VOICE_METADATA.items():
+                if filter_gender and meta["gender"].lower() != filter_gender.lower():
+                    continue
+                v_copy = dict(meta)
+                v_copy["display_name"] = f"{meta['name']} ({meta['gender']}) - {meta['style']}"
+                voices.append(v_copy)
+
+        # 2. English Voices
+        if filter_language in (None, "en", "english", "all"):
+            for v_id, meta in ENGLISH_VOICE_METADATA.items():
+                if filter_gender and meta["gender"].lower() != filter_gender.lower():
+                    continue
+                v_copy = dict(meta)
+                v_copy["display_name"] = f"{meta['name']} ({meta['accent']} {meta['gender']}) - {meta['style']}"
+                voices.append(v_copy)
+
         return voices
 
     def get_voice_info(self, voice_id: str) -> Dict[str, Any]:
-        """Gets metadata for a specific voice ID."""
-        meta = VOICE_METADATA.get(voice_id, {
-            "name": voice_id.replace("_", " ").title(),
-            "gender": "Female" if voice_id.startswith(("af", "bf")) else "Male",
-            "accent": "British" if voice_id.startswith(("bf", "bm")) else "American",
-            "style": "Natural Voice",
-            "popular": False
-        })
+        """Gets metadata for any English or Kannada voice ID."""
+        if voice_id in KANNADA_VOICE_METADATA:
+            meta = KANNADA_VOICE_METADATA[voice_id]
+            res = dict(meta)
+            res["display_name"] = f"{meta['name']} ({meta['gender']})"
+            return res
+
+        if voice_id in ENGLISH_VOICE_METADATA:
+            meta = ENGLISH_VOICE_METADATA[voice_id]
+            res = dict(meta)
+            res["display_name"] = f"{meta['name']} ({meta['accent']} {meta['gender']})"
+            return res
+
+        # Generic fallback
+        is_female = voice_id.startswith(("af", "bf", "female", "kn_d"))
         return {
             "id": voice_id,
-            "name": meta["name"],
-            "gender": meta["gender"],
-            "accent": meta["accent"],
-            "style": meta["style"],
-            "popular": meta.get("popular", False),
-            "display_name": f"{meta['name']} ({meta['accent']} {meta['gender']})"
+            "name": voice_id.replace("_", " ").title(),
+            "gender": "Female" if is_female else "Male",
+            "language": "English",
+            "language_code": "en",
+            "accent": "Natural",
+            "style": "Natural Voice",
+            "popular": False,
+            "display_name": f"{voice_id.replace('_', ' ').title()}"
         }

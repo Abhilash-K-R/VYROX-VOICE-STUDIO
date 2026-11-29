@@ -40,6 +40,8 @@ data/projects/*
 # Large AI Model & Voice binaries (>100MB GitHub limit)
 # Note: models and voices are automatically downloaded via 'python scripts/download_models.py'
 models/*.onnx
+models/kannada/*.safetensors
+models/kannada/samples/
 !models/.gitkeep
 voices/*.bin
 !voices/.gitkeep

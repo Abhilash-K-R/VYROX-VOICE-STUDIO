@@ -49,6 +49,7 @@ class StudioView(QWidget):
         self._current_audio_data = None
         self._current_audio_path = None
         self._preview_worker: Optional[SpeechGenerationWorker] = None
+        self._current_language: str = "en"
 
         self._init_ui()
         self._populate_controls()
@@ -130,6 +131,27 @@ class StudioView(QWidget):
         lbl_settings = QLabel("Speech Configuration")
         lbl_settings.setProperty("class", "heading-2")
         controls_layout.addWidget(lbl_settings)
+
+        # Language Selection Toggle (English / Kannada)
+        controls_layout.addWidget(QLabel("Language Engine:"))
+        lang_btn_row = QHBoxLayout()
+        lang_btn_row.setSpacing(6)
+
+        self.btn_lang_en = QPushButton("🇬🇧 English")
+        self.btn_lang_en.setCheckable(True)
+        self.btn_lang_en.setChecked(True)
+        self.btn_lang_en.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lang_en.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #6366f1; color: white; border-radius: 6px;")
+
+        self.btn_lang_kn = QPushButton("🇮🇳 Kannada (ಕನ್ನಡ)")
+        self.btn_lang_kn.setCheckable(True)
+        self.btn_lang_kn.setChecked(False)
+        self.btn_lang_kn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lang_kn.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #21262d; color: #8b949e; border-radius: 6px;")
+
+        lang_btn_row.addWidget(self.btn_lang_en)
+        lang_btn_row.addWidget(self.btn_lang_kn)
+        controls_layout.addLayout(lang_btn_row)
 
         # Voice Selector
         controls_layout.addWidget(QLabel("AI Voice:"))
@@ -246,25 +268,55 @@ class StudioView(QWidget):
         main_layout.addWidget(splitter)
 
     def _populate_controls(self):
-        # Populate Voices
-        self.combo_voices.clear()
-        voices = self.voice_manager.list_voices()
-        for v in voices:
-            self.combo_voices.addItem(f"{v['name']} ({v['accent']} {v['gender']})", v['id'])
+        self._set_language("en")
 
-        # Set default to af_bella if available
-        index = self.combo_voices.findData("af_bella")
+    def _set_language(self, lang_code: str):
+        """Switches active TTS language engine between English ('en') and Kannada ('kn')."""
+        self._current_language = lang_code
+        is_en = (lang_code == "en")
+
+        # Update button styling
+        self.btn_lang_en.setChecked(is_en)
+        self.btn_lang_kn.setChecked(not is_en)
+        if is_en:
+            self.btn_lang_en.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #6366f1; color: white; border-radius: 6px;")
+            self.btn_lang_kn.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #21262d; color: #8b949e; border-radius: 6px;")
+        else:
+            self.btn_lang_en.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #21262d; color: #8b949e; border-radius: 6px;")
+            self.btn_lang_kn.setStyleSheet("font-weight: 600; padding: 6px 12px; background-color: #e11d48; color: white; border-radius: 6px;")
+
+        # Populate Voices for this language
+        self.combo_voices.blockSignals(True)
+        self.combo_voices.clear()
+        voices = self.voice_manager.list_voices(filter_language=lang_code)
+        for v in voices:
+            native_str = f" - {v.get('native_name')}" if v.get('native_name') else ""
+            self.combo_voices.addItem(f"{v['name']}{native_str} ({v['gender']})", v['id'])
+        self.combo_voices.blockSignals(False)
+
+        # Select default voice
+        default_voice = "af_bella" if is_en else "kn_deepa"
+        index = self.combo_voices.findData(default_voice)
         if index >= 0:
             self.combo_voices.setCurrentIndex(index)
+        elif self.combo_voices.count() > 0:
+            self.combo_voices.setCurrentIndex(0)
         self._on_voice_changed(self.combo_voices.currentIndex())
 
-        # Populate Models
+        # Populate Models for this language
+        self.combo_models.blockSignals(True)
         self.combo_models.clear()
-        models = self.model_manager.list_available_models()
+        models = self.model_manager.list_available_models(language=lang_code)
         for m in models:
             self.combo_models.addItem(m['display_name'], m['filename'])
+        self.combo_models.blockSignals(False)
+
+        # Update estimated duration stats
+        self._update_script_stats()
 
     def _connect_signals(self):
+        self.btn_lang_en.clicked.connect(lambda: self._set_language("en"))
+        self.btn_lang_kn.clicked.connect(lambda: self._set_language("kn"))
         self.text_editor.textChanged.connect(self._update_script_stats)
         self.combo_voices.currentIndexChanged.connect(self._on_voice_changed)
         self.btn_voice_preview.clicked.connect(self._on_preview_voice)
@@ -293,10 +345,18 @@ class StudioView(QWidget):
 
     def _update_script_stats(self):
         text = self.text_editor.toPlainText()
+        is_kannada = TextPreprocessor.is_kannada_text(text)
+        
+        # Auto-detect language if user types/pastes Kannada text while in English mode
+        if is_kannada and self._current_language != "kn":
+            self._set_language("kn")
+            self.status_message_requested.emit("Detected Kannada script — switched to Kannada voice engine (ಕನ್ನಡ).", "info")
+
         words = TextPreprocessor.get_word_count(text)
         chars = TextPreprocessor.get_char_count(text)
         speed = self.slider_speed.value() / 100.0
-        est_sec = TextPreprocessor.estimate_duration_seconds(text, speed=speed)
+        is_kn = (self._current_language == "kn" or is_kannada)
+        est_sec = TextPreprocessor.estimate_duration_seconds(text, speed=speed, is_kannada=is_kn)
         self.lbl_stats.setText(f"{words} words  •  {chars} characters  •  Est. {format_duration(est_sec)}")
 
     def _paste_from_clipboard(self):
@@ -348,6 +408,12 @@ class StudioView(QWidget):
         self.lbl_project_title.setText(p.name)
         self.text_editor.setPlainText(p.script)
         
+        # Switch language if voice belongs to a specific language
+        voice_info = self.voice_manager.get_voice_info(p.voice)
+        voice_lang = voice_info.get("language", "en")
+        if voice_lang != self._current_language:
+            self._set_language(voice_lang)
+
         # Select voice
         idx = self.combo_voices.findData(p.voice)
         if idx >= 0:
@@ -366,6 +432,10 @@ class StudioView(QWidget):
 
     def set_voice(self, voice_id: str):
         """Sets the selected voice from external action (e.g. Voice Library)."""
+        voice_info = self.voice_manager.get_voice_info(voice_id)
+        voice_lang = voice_info.get("language", "en")
+        if voice_lang != self._current_language:
+            self._set_language(voice_lang)
         idx = self.combo_voices.findData(voice_id)
         if idx >= 0:
             self.combo_voices.setCurrentIndex(idx)
@@ -376,8 +446,14 @@ class StudioView(QWidget):
         if not voice_id:
             return
 
-        preview_text = "Hello! This is a preview of my voice in VYROX Voice Studio."
-        model_name = self.combo_models.currentData() or "kokoro-v1.0.onnx"
+        is_kn = (self._current_language == "kn")
+        if is_kn:
+            preview_text = "ನಮಸ್ಕಾರ! ಇದು ವೈರಾಕ್ಸ್ ವಾಯ್ಸ್ ಸ್ಟುಡಿಯೋದ ನೈಸರ್ಗಿಕ ಕನ್ನಡ ಧ್ವನಿ."
+            model_name = "indic-tiny-tts-kannada"
+        else:
+            preview_text = "Hello! This is a preview of my voice in VYROX Voice Studio."
+            model_name = self.combo_models.currentData() or "kokoro-v1.0.onnx"
+
         speed = self.slider_speed.value() / 100.0
 
         self.btn_voice_preview.setEnabled(False)
@@ -406,6 +482,7 @@ class StudioView(QWidget):
             voice=voice_id,
             speed=speed,
             model_name=model_name,
+            language=self._current_language,
             temp_dir="data/temporary"
         )
         self._preview_worker.generation_finished.connect(on_preview_done)
@@ -420,15 +497,16 @@ class StudioView(QWidget):
             self.status_message_requested.emit(msg, "warning")
             return
 
-        voice = self.combo_voices.currentData() or "af_bella"
+        voice = self.combo_voices.currentData() or ("af_bella" if self._current_language == "en" else "kn_deepa")
         speed = self.slider_speed.value() / 100.0
-        model_name = self.combo_models.currentData() or "kokoro-v1.0.onnx"
+        model_name = self.combo_models.currentData() or ("kokoro-v1.0.onnx" if self._current_language == "en" else "indic-tiny-tts-kannada")
 
         # Update UI state
         self.btn_generate.setEnabled(False)
         self.btn_cancel.setEnabled(True)
         self.progress_bar.setValue(0)
-        self.lbl_progress.setText("Starting sentence-aware chunk generation...")
+        lang_label = "Kannada (ಕನ್ನಡ)" if self._current_language == "kn" else "English"
+        self.lbl_progress.setText(f"Starting {lang_label} sentence-aware chunk generation...")
 
         self.active_worker = SpeechGenerationWorker(
             engine=self.engine,
@@ -436,8 +514,15 @@ class StudioView(QWidget):
             voice=voice,
             speed=speed,
             model_name=model_name,
+            language=self._current_language,
             temp_dir="data/temporary"
         )
+
+        self.active_worker.progress_updated.connect(self._on_generation_progress)
+        self.active_worker.generation_finished.connect(self._on_generation_finished)
+        self.active_worker.generation_failed.connect(self._on_generation_failed)
+        self.active_worker.generation_cancelled.connect(self._on_generation_cancelled)
+        self.active_worker.start()
 
         self.active_worker.progress_updated.connect(self._on_generation_progress)
         self.active_worker.generation_finished.connect(self._on_generation_finished)

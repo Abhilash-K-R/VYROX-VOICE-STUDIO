@@ -14,28 +14,54 @@ class ModelManager:
         self.models_dir = os.path.abspath(models_dir)
         os.makedirs(self.models_dir, exist_ok=True)
 
-    def list_available_models(self) -> List[Dict[str, Any]]:
-        """Scans the models directory and returns metadata about installed ONNX models."""
+    def list_available_models(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Scans the models directory and returns metadata about installed TTS models.
+        
+        Args:
+            language: Optional language filter ('en' or 'kn').
+        """
         models = []
         if not os.path.exists(self.models_dir):
             return models
-            
-        for file in os.listdir(self.models_dir):
-            if file.endswith(".onnx"):
-                full_path = os.path.join(self.models_dir, file)
-                size_mb = os.path.getsize(full_path) / (1024 * 1024)
-                
-                is_quantized = "int8" in file.lower() or "quant" in file.lower()
-                precision = "INT8 Quantized" if is_quantized else ("FP16" if "fp16" in file.lower() else "FP32 Full Precision")
-                
-                models.append({
-                    "filename": file,
-                    "path": full_path,
-                    "size_mb": round(size_mb, 2),
-                    "precision": precision,
-                    "is_quantized": is_quantized,
-                    "display_name": f"Kokoro v1.0 ({precision} - {size_mb:.1f} MB)"
-                })
+
+        # English Kokoro models
+        if language is None or language == "en":
+            for file in os.listdir(self.models_dir):
+                if file.endswith(".onnx"):
+                    full_path = os.path.join(self.models_dir, file)
+                    size_mb = os.path.getsize(full_path) / (1024 * 1024)
+                    
+                    is_quantized = "int8" in file.lower() or "quant" in file.lower()
+                    precision = "INT8 Quantized" if is_quantized else ("FP16" if "fp16" in file.lower() else "FP32 Full Precision")
+                    
+                    models.append({
+                        "filename": file,
+                        "path": full_path,
+                        "size_mb": round(size_mb, 2),
+                        "precision": precision,
+                        "is_quantized": is_quantized,
+                        "language": "en",
+                        "display_name": f"Kokoro v1.0 English ({precision} - {size_mb:.1f} MB)"
+                    })
+
+        # Kannada Indic-Tiny-TTS model
+        if language is None or language == "kn":
+            kannada_dir = os.path.join(self.models_dir, "kannada")
+            if os.path.isdir(kannada_dir):
+                model_safetensors = os.path.join(kannada_dir, "model.safetensors")
+                vocoder_safetensors = os.path.join(kannada_dir, "vocoder.safetensors")
+                if os.path.exists(model_safetensors) and os.path.exists(vocoder_safetensors):
+                    size_mb = (os.path.getsize(model_safetensors) + os.path.getsize(vocoder_safetensors)) / (1024 * 1024)
+                    models.append({
+                        "filename": "indic-tiny-tts-kannada",
+                        "path": kannada_dir,
+                        "size_mb": round(size_mb, 2),
+                        "precision": "Matcha-Vocos (AI4Bharat SYSPIN)",
+                        "is_quantized": False,
+                        "language": "kn",
+                        "display_name": f"Indic-Tiny-TTS Kannada (SYSPIN - {size_mb:.1f} MB)"
+                    })
+
         return models
 
     def get_model_path(self, model_name: str) -> str:

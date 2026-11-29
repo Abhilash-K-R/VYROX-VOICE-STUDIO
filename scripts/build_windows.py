@@ -48,12 +48,16 @@ def build_package():
     src_models = os.path.join(ROOT_DIR, "models")
     if os.path.exists(src_models):
         for f in os.listdir(src_models):
+            src_f = os.path.join(src_models, f)
+            dest_f = os.path.join(dest_models, f)
             if f.endswith(".onnx"):
-                src_f = os.path.join(src_models, f)
-                dest_f = os.path.join(dest_models, f)
                 if not os.path.exists(dest_f):
                     print(f"  Copying model: {f}...")
                     shutil.copy2(src_f, dest_f)
+            elif os.path.isdir(src_f) and f == "kannada":
+                if not os.path.exists(dest_f):
+                    print(f"  Copying Kannada model package: {f}...")
+                    shutil.copytree(src_f, dest_f)
 
     # Voices
     dest_voices = os.path.join(RELEASE_DIR, "voices")
@@ -81,20 +85,23 @@ def build_package():
     # 4. Write Quick-Start README
     print("\n[4/4] Writing distribution Quick-Start README...")
     readme_content = """======================================================================
- VYROX VOICE STUDIO v1.0.0 — WINDOWS STANDALONE RELEASE
+ VYROX VOICE STUDIO v1.1.0 — NATURAL ENGLISH & KANNADA AI VOICE STUDIO
 ======================================================================
 
 QUICK START:
   1. Double click 'VYROX-Voice-Studio.exe' to launch the studio.
   2. The application is 100% offline and requires no internet.
-  3. Paste your YouTube video script in the Voice Studio.
-  4. Select an AI Voice (e.g. Bella, Adam, Emma, etc.).
-  5. Click '⚡ Generate Speech' to synthesize your voiceover.
-  6. Export pristine audio to WAV or MP3 with one click!
+  3. Choose your language:
+     - 🇬🇧 English: Native voices (Bella, Sarah, Nicole, Adam, Michael, George)
+     - 🇮🇳 Kannada (ಕನ್ನಡ): Native voices (ದೀಪಾ / Deepa, ರವಿ / Ravi)
+  4. Paste your script into the Script Editor (Kannada script auto-detects!).
+  5. Select an AI Voice and adjust speaking speed (0.5x - 2.0x).
+  6. Click '⚡ Generate Speech' to synthesize your voiceover.
+  7. Extract or Export to MP3 or lossless WAV at any location on your PC!
 
 DIRECTORY STRUCTURE:
   - VYROX-Voice-Studio.exe : The main application binary.
-  - models/                : Local Kokoro ONNX speech models (FP32 & INT8).
+  - models/                : Kokoro ONNX (English) & Indic-Tiny-TTS (Kannada).
   - voices/                : AI Voice embeddings package.
   - data/generated_audio/  : Your exported voiceover tracks.
   - data/projects/         : Saved YouTube script projects.
