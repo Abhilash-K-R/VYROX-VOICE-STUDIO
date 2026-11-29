@@ -4,14 +4,16 @@ The primary workstation where creators paste YouTube scripts, customize voice pa
 generate speech asynchronously, listen to playback, and export high quality audio.
 """
 import os
+import subprocess
 from typing import Optional
 import soundfile as sf
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
     QPlainTextEdit, QComboBox, QSlider, QProgressBar, QFileDialog,
-    QApplication, QSplitter
+    QApplication, QSplitter, QMessageBox
 )
 from PySide6.QtCore import Signal, Qt, QTimer
+from app.core.configuration import Configuration
 from app.tts.engine import TTSEngine
 from app.tts.voice_manager import VoiceManager
 from app.tts.model_manager import ModelManager
@@ -78,9 +80,15 @@ class StudioView(QWidget):
         self.btn_paste.setProperty("class", "btn-secondary")
         self.btn_paste.setCursor(Qt.CursorShape.PointingHandCursor)
 
+        self.btn_export_top = QPushButton("📥 Export Audio...")
+        self.btn_export_top.setProperty("class", "btn-success")
+        self.btn_export_top.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_export_top.setToolTip("Export generated speech to MP3 or WAV at any location on your PC")
+
         top_bar.addWidget(self.btn_paste)
         top_bar.addWidget(self.btn_clear)
         top_bar.addWidget(self.btn_save)
+        top_bar.addWidget(self.btn_export_top)
         main_layout.addLayout(top_bar)
 
         # Content Area: Script Editor (Left) & Controls Panel (Right)
@@ -197,6 +205,41 @@ class StudioView(QWidget):
         btn_box.addWidget(self.btn_cancel, 1)
         controls_layout.addLayout(btn_box)
 
+        # Dedicated Audio Export & Extract Card
+        export_card = QFrame()
+        export_card.setStyleSheet("background-color: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 10px; margin-top: 4px;")
+        export_vbox = QVBoxLayout(export_card)
+        export_vbox.setContentsMargins(10, 10, 10, 10)
+        export_vbox.setSpacing(8)
+
+        lbl_exp_title = QLabel("EXTRACT & EXPORT AUDIO")
+        lbl_exp_title.setStyleSheet("font-size: 11px; font-weight: 700; color: #a371f7; letter-spacing: 1px;")
+        export_vbox.addWidget(lbl_exp_title)
+
+        lbl_exp_desc = QLabel("Save your generated voiceover to any folder on your computer:")
+        lbl_exp_desc.setProperty("class", "muted")
+        export_vbox.addWidget(lbl_exp_desc)
+
+        exp_btns = QHBoxLayout()
+        exp_btns.setSpacing(8)
+        self.btn_export_mp3 = QPushButton("📥 Export MP3...")
+        self.btn_export_mp3.setProperty("class", "btn-success")
+        self.btn_export_mp3.setFixedHeight(38)
+        self.btn_export_mp3.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_export_mp3.setToolTip("Choose location in File Explorer and save as MP3")
+
+        self.btn_export_wav = QPushButton("📥 Export WAV...")
+        self.btn_export_wav.setProperty("class", "btn-secondary")
+        self.btn_export_wav.setFixedHeight(38)
+        self.btn_export_wav.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_export_wav.setToolTip("Choose location in File Explorer and save as lossless WAV")
+
+        exp_btns.addWidget(self.btn_export_mp3)
+        exp_btns.addWidget(self.btn_export_wav)
+        export_vbox.addLayout(exp_btns)
+
+        controls_layout.addWidget(export_card)
+
         splitter.addWidget(controls_card)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
@@ -233,6 +276,9 @@ class StudioView(QWidget):
         
         self.btn_generate.clicked.connect(self._start_generation)
         self.btn_cancel.clicked.connect(self._cancel_generation)
+        self.btn_export_top.clicked.connect(self._prompt_export_choice)
+        self.btn_export_mp3.clicked.connect(lambda: self.export_audio("mp3"))
+        self.btn_export_wav.clicked.connect(lambda: self.export_audio("wav"))
 
     def _on_speed_slider_changed(self, value: int):
         speed = value / 100.0
@@ -275,6 +321,24 @@ class StudioView(QWidget):
             speed=speed
         )
         self.status_message_requested.emit(f"Project '{p.name}' saved.", "success")
+
+        # If audio is generated, offer to extract and save it to the user's chosen folder
+        has_audio = (self._current_audio_data is not None) or (
+            self._current_audio_path and os.path.exists(self._current_audio_path)
+        )
+        if has_audio:
+            box = QMessageBox(self)
+            box.setWindowTitle("Project Saved")
+            box.setText(f"Project '{p.name}' and script settings have been saved.")
+            box.setInformativeText("Would you also like to export your audio (MP3/WAV) to a folder on your computer?")
+            btn_export = box.addButton("📥 Export Audio...", QMessageBox.ButtonRole.ActionRole)
+            btn_close = box.addButton("Done", QMessageBox.ButtonRole.AcceptRole)
+            box.setDefaultButton(btn_export)
+            box.setIcon(QMessageBox.Icon.Information)
+            box.exec()
+
+            if box.clickedButton() == btn_export:
+                self._prompt_export_choice()
 
     def load_project(self, project_id: str):
         """Loads a project into the Voice Studio."""
@@ -400,11 +464,11 @@ class StudioView(QWidget):
 
         self._current_audio_data = audio
         
-        # Save master audio to data/generated_audio (both WAV and MP3)
+        # Save master audio to application generated_audio folder (both WAV and MP3)
         proj_name = self.project_manager.active_project.name if self.project_manager.active_project else "Voiceover"
         clean_name = sanitize_filename(proj_name)
         base_filename = f"{clean_name}_{int(elapsed)}"
-        out_dir = os.path.join("data", "generated_audio")
+        out_dir = Configuration.get_instance().get_path("generated_audio_dir")
         os.makedirs(out_dir, exist_ok=True)
 
         out_wav_path = os.path.join(out_dir, f"{base_filename}.wav")
@@ -441,7 +505,7 @@ class StudioView(QWidget):
         )
 
         # Load into Audio Player
-        self.player.load_audio(out_path)
+        self.player.load_audio(primary_path)
         self.player.play()
 
         msg = f"Speech generation complete! {dur:.1f}s audio generated in {elapsed:.1f}s (RTF: {rtf:.2f}x)."
@@ -465,31 +529,114 @@ class StudioView(QWidget):
             self.lbl_progress.setText("Cancelling...")
             self.active_worker.cancel()
 
-    def export_audio(self, fmt: str = "mp3"):
-        """Prompts user for destination file and exports current audio."""
+    def _prompt_export_choice(self):
+        """Presents a choice between MP3 and WAV export formats."""
         if self._current_audio_data is None:
-            if self._current_audio_path and os.path.exists(self._current_audio_path):
-                data, sr = sf.read(self._current_audio_path)
-                self._current_audio_data = data
-            else:
-                self.status_message_requested.emit("No generated audio to export. Generate speech first.", "warning")
-                return
+            candidate_path = self._current_audio_path
+            if not candidate_path and self.project_manager.active_project:
+                candidate_path = self.project_manager.active_project.last_audio_path
+            if candidate_path and os.path.exists(candidate_path):
+                try:
+                    data, sr = sf.read(candidate_path)
+                    self._current_audio_data = data
+                except Exception:
+                    pass
 
+        if self._current_audio_data is None:
+            QMessageBox.warning(
+                self,
+                "No Generated Audio",
+                "Please generate speech from your script first before extracting or exporting audio."
+            )
+            self.status_message_requested.emit("No generated audio to export. Generate speech first.", "warning")
+            return
+
+        choice_box = QMessageBox(self)
+        choice_box.setWindowTitle("Extract & Export Voiceover")
+        choice_box.setText("Choose your preferred audio export format:")
+        choice_box.setInformativeText(
+            "• MP3: High quality compressed audio (recommended for YouTube & Podcasts)\n"
+            "• WAV: Uncompressed 24kHz lossless studio master audio"
+        )
+        btn_mp3 = choice_box.addButton("📥 Export as MP3", QMessageBox.ButtonRole.AcceptRole)
+        btn_wav = choice_box.addButton("📥 Export as WAV", QMessageBox.ButtonRole.AcceptRole)
+        btn_cancel = choice_box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        choice_box.setDefaultButton(btn_mp3)
+        choice_box.setIcon(QMessageBox.Icon.Question)
+        choice_box.exec()
+
+        if choice_box.clickedButton() == btn_mp3:
+            self.export_audio("mp3")
+        elif choice_box.clickedButton() == btn_wav:
+            self.export_audio("wav")
+
+    def export_audio(self, fmt: str = "mp3"):
+        """Prompts user to select a location in File Manager and exports audio."""
+        if self._current_audio_data is None:
+            candidate_path = self._current_audio_path
+            if not candidate_path and self.project_manager.active_project:
+                candidate_path = self.project_manager.active_project.last_audio_path
+            
+            if candidate_path and os.path.exists(candidate_path):
+                try:
+                    data, sr = sf.read(candidate_path)
+                    self._current_audio_data = data
+                except Exception:
+                    pass
+
+        if self._current_audio_data is None:
+            QMessageBox.warning(
+                self,
+                "No Generated Audio",
+                "Please generate speech from your script first before extracting or exporting audio."
+            )
+            self.status_message_requested.emit("No generated audio to export. Generate speech first.", "warning")
+            return
+
+        fmt = fmt.lower().strip()
         proj_name = self.project_manager.active_project.name if self.project_manager.active_project else "voiceover"
-        default_filename = f"{sanitize_filename(proj_name)}.{fmt.lower()}"
+        default_filename = f"{sanitize_filename(proj_name)}.{fmt}"
         
-        filter_str = "MP3 Audio (*.mp3)" if fmt.lower() == "mp3" else "WAV Audio (*.wav)"
-        dest_path, _ = QFileDialog.getSaveFileName(self, f"Export {fmt.upper()} Audio", default_filename, filter_str)
+        music_dir = os.path.join(os.path.expanduser("~"), "Music")
+        if not os.path.exists(music_dir):
+            music_dir = os.path.expanduser("~")
+        default_target = os.path.join(music_dir, default_filename)
+
+        filter_str = "MP3 Audio (*.mp3);;All Files (*.*)" if fmt == "mp3" else "WAV Audio (*.wav);;All Files (*.*)"
+        dest_path, _ = QFileDialog.getSaveFileName(
+            self,
+            f"Save {fmt.upper()} Voiceover to Your Computer",
+            default_target,
+            filter_str
+        )
         if not dest_path:
             return
 
+        if not dest_path.lower().endswith(f".{fmt}"):
+            dest_path += f".{fmt}"
+
         try:
-            AudioExporter.export_audio(
-                audio_data=self._current_audio_data,
-                dest_path=dest_path,
-                export_format=fmt.lower(),
-                sample_rate=24000
-            )
+            if fmt == "mp3":
+                AudioExporter.export_mp3(self._current_audio_data, dest_path, sample_rate=24000)
+            else:
+                AudioExporter.export_wav(self._current_audio_data, dest_path, sample_rate=24000)
+
+            # Success confirmation dialog with direct button to Open in Explorer
+            success_box = QMessageBox(self)
+            success_box.setWindowTitle("Export Successful")
+            success_box.setText(f"Audio successfully saved to your computer!")
+            success_box.setInformativeText(f"File: {os.path.basename(dest_path)}\nLocation:\n{dest_path}")
+            btn_open_folder = success_box.addButton("📁 Open in File Explorer", QMessageBox.ButtonRole.ActionRole)
+            btn_ok = success_box.addButton("Done", QMessageBox.ButtonRole.AcceptRole)
+            success_box.setDefaultButton(btn_open_folder)
+            success_box.setIcon(QMessageBox.Icon.Information)
+            success_box.exec()
+
+            if success_box.clickedButton() == btn_open_folder:
+                clean_path = os.path.normpath(os.path.abspath(dest_path))
+                subprocess.Popen(f'explorer /select,"{clean_path}"')
+
             self.status_message_requested.emit(f"Successfully exported {fmt.upper()} to {os.path.basename(dest_path)}", "success")
         except Exception as e:
+            QMessageBox.critical(self, "Export Failed", f"Could not export audio:\n{str(e)}")
             self.status_message_requested.emit(f"Export failed: {e}", "error")

@@ -3,7 +3,9 @@ Audio Library View for VYROX Voice Studio.
 Manages and plays previously generated audio files stored in the local SQLite database.
 """
 import os
+import shutil
 import subprocess
+import soundfile as sf
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
     QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QMessageBox,
@@ -13,7 +15,7 @@ from PySide6.QtCore import Signal, Qt
 from app.database.repository import Repository
 from app.audio.player import AudioPlayer
 from app.audio.exporter import AudioExporter
-from app.utils.file_utils import format_duration, get_file_size_formatted
+from app.utils.file_utils import format_duration, get_file_size_formatted, sanitize_filename
 
 class AudioLibraryView(QWidget):
     """View to browse, play, and re-export previously generated audio files."""
@@ -132,6 +134,12 @@ class AudioLibraryView(QWidget):
             btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_play.clicked.connect(lambda _, path=rec.file_path, t=rec.title: self._play_audio(t, path))
 
+            btn_export = QPushButton("📥 Export...")
+            btn_export.setProperty("class", "btn-primary")
+            btn_export.setToolTip("Extract and save to any location on your computer")
+            btn_export.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_export.clicked.connect(lambda _, r=rec: self._export_audio_track(r.title, r.file_path, r.format))
+
             btn_folder = QPushButton("📁")
             btn_folder.setToolTip("Open in File Explorer")
             btn_folder.setFixedSize(30, 28)
@@ -145,6 +153,7 @@ class AudioLibraryView(QWidget):
             btn_delete.clicked.connect(lambda _, aid=rec.id, path=rec.file_path: self._delete_audio(aid, path))
 
             actions_layout.addWidget(btn_play)
+            actions_layout.addWidget(btn_export)
             actions_layout.addWidget(btn_folder)
             actions_layout.addWidget(btn_delete)
 
@@ -164,9 +173,75 @@ class AudioLibraryView(QWidget):
         self.player.play()
         self.status_message_requested.emit(f"Now playing: {title}", "info")
 
+    def _export_audio_track(self, title: str, file_path: str, format_type: str):
+        """Allows extracting/exporting a library audio track to any user-chosen folder."""
+        if not os.path.exists(file_path):
+            QMessageBox.warning(
+                self,
+                "File Not Found",
+                f"The original audio file is no longer available at:\n{file_path}"
+            )
+            return
+
+        fmt = (format_type or "mp3").lower().strip()
+        default_filename = f"{sanitize_filename(title)}.{fmt}"
+        music_dir = os.path.join(os.path.expanduser("~"), "Music")
+        if not os.path.exists(music_dir):
+            music_dir = os.path.expanduser("~")
+        default_target = os.path.join(music_dir, default_filename)
+
+        filter_str = "MP3 Audio (*.mp3);;All Files (*.*)" if fmt == "mp3" else "WAV Audio (*.wav);;All Files (*.*)"
+        dest_path, _ = QFileDialog.getSaveFileName(
+            self,
+            f"Save {fmt.upper()} Track to Your Computer",
+            default_target,
+            filter_str
+        )
+        if not dest_path:
+            return
+
+        if not dest_path.lower().endswith(f".{fmt}"):
+            dest_path += f".{fmt}"
+
+        try:
+            # Check source format
+            _, src_ext = os.path.splitext(file_path)
+            src_ext = src_ext.replace(".", "").lower()
+
+            if src_ext == fmt:
+                # Fast direct copy
+                shutil.copy2(file_path, dest_path)
+            else:
+                # Transcode via AudioExporter
+                data, sr = sf.read(file_path)
+                if fmt == "mp3":
+                    AudioExporter.export_mp3(data, dest_path, sr)
+                else:
+                    AudioExporter.export_wav(data, dest_path, sr)
+
+            success_box = QMessageBox(self)
+            success_box.setWindowTitle("Export Successful")
+            success_box.setText("Audio track successfully exported to your computer!")
+            success_box.setInformativeText(f"File: {os.path.basename(dest_path)}\nLocation:\n{dest_path}")
+            btn_open_folder = success_box.addButton("📁 Open in File Explorer", QMessageBox.ButtonRole.ActionRole)
+            btn_ok = success_box.addButton("Done", QMessageBox.ButtonRole.AcceptRole)
+            success_box.setDefaultButton(btn_open_folder)
+            success_box.setIcon(QMessageBox.Icon.Information)
+            success_box.exec()
+
+            if success_box.clickedButton() == btn_open_folder:
+                clean_path = os.path.normpath(os.path.abspath(dest_path))
+                subprocess.Popen(f'explorer /select,"{clean_path}"')
+
+            self.status_message_requested.emit(f"Successfully exported {os.path.basename(dest_path)}", "success")
+        except Exception as e:
+            QMessageBox.critical(self, "Export Failed", f"Could not export audio:\n{str(e)}")
+            self.status_message_requested.emit(f"Export failed: {e}", "error")
+
     def _open_folder(self, file_path: str):
         if os.path.exists(file_path):
-            subprocess.run(["explorer", f"/select,{os.path.abspath(file_path)}"])
+            clean_path = os.path.normpath(os.path.abspath(file_path))
+            subprocess.Popen(f'explorer /select,"{clean_path}"')
         else:
             self.status_message_requested.emit("File no longer exists at original path.", "warning")
 
