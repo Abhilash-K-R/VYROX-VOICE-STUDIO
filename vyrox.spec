@@ -3,7 +3,7 @@
 PyInstaller Spec file for VYROX Voice Studio.
 Bundles the application into a standalone Windows desktop distribution.
 Keeps models and voices external in models/ and voices/ for modularity.
-Collects data and binary dependencies for kokoro_onnx, espeakng_loader, and onnxruntime.
+Collects data and binary dependencies for all neural TTS & phonemizer libraries.
 """
 import os
 import sys
@@ -22,16 +22,25 @@ hiddenimports = [
     'PySide6.QtWidgets',
     'PySide6.QtMultimedia',
     'onnxruntime',
-    'kokoro_onnx',
     'soundfile',
     'numpy',
     'sqlite3',
-    'espeakng_loader',
-    'phonemizer_fork',
 ]
 
-# Collect all package assets for neural TTS & phonemizer libraries
-for pkg in ['kokoro_onnx', 'espeakng_loader']:
+# Packages whose data files and internal modules must be bundled
+collect_packages = [
+    'kokoro_onnx',
+    'espeakng_loader',
+    'phonemizer',
+    'language_tags',
+    'segments',
+    'csvw',
+    'isodate',
+    'rdflib',
+    'babel',
+]
+
+for pkg in collect_packages:
     pkg_datas, pkg_binaries, pkg_hiddenimports = collect_all(pkg)
     datas += pkg_datas
     binaries += pkg_binaries

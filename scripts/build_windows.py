@@ -16,6 +16,13 @@ def build_package():
     print(" BUILDING VYROX VOICE STUDIO WINDOWS RELEASE")
     print("=" * 60)
 
+    # Terminate any running instances to avoid file lock errors on Windows
+    if sys.platform == "win32":
+        try:
+            subprocess.run(["taskkill", "/F", "/IM", "VYROX-Voice-Studio.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
     # 1. Run PyInstaller
     spec_path = os.path.join(ROOT_DIR, "vyrox.spec")
     print(f"\n[1/4] Running PyInstaller with {spec_path}...")
