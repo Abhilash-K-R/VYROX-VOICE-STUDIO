@@ -400,19 +400,30 @@ class StudioView(QWidget):
 
         self._current_audio_data = audio
         
-        # Save master audio to data/generated_audio
+        # Save master audio to data/generated_audio (both WAV and MP3)
         proj_name = self.project_manager.active_project.name if self.project_manager.active_project else "Voiceover"
         clean_name = sanitize_filename(proj_name)
-        out_filename = f"{clean_name}_{int(elapsed)}.wav"
-        out_path = os.path.join("data", "generated_audio", out_filename)
-        os.makedirs(os.path.dirname(out_path), exist_ok=True)
-        
-        AudioExporter.export_wav(audio, out_path, sr)
-        self._current_audio_path = out_path
+        base_filename = f"{clean_name}_{int(elapsed)}"
+        out_dir = os.path.join("data", "generated_audio")
+        os.makedirs(out_dir, exist_ok=True)
+
+        out_wav_path = os.path.join(out_dir, f"{base_filename}.wav")
+        out_mp3_path = os.path.join(out_dir, f"{base_filename}.mp3")
+
+        AudioExporter.export_wav(audio, out_wav_path, sr)
+        try:
+            AudioExporter.export_mp3(audio, out_mp3_path, sr)
+            primary_path = out_mp3_path
+            primary_fmt = "mp3"
+        except Exception:
+            primary_path = out_wav_path
+            primary_fmt = "wav"
+
+        self._current_audio_path = primary_path
 
         # Update project record
         self.project_manager.save_current_project(
-            last_audio_path=out_path,
+            last_audio_path=primary_path,
             duration=dur,
             status="completed"
         )
@@ -422,8 +433,8 @@ class StudioView(QWidget):
         speed = self.slider_speed.value() / 100.0
         self.project_manager.record_generated_audio(
             title=proj_name,
-            file_path=out_path,
-            format_type="wav",
+            file_path=primary_path,
+            format_type=primary_fmt,
             duration=dur,
             voice=voice,
             speed=speed
