@@ -44,7 +44,9 @@ class VoiceCard(QFrame):
             badge_lang = QLabel("🇮🇳 Kannada")
             badge_lang.setStyleSheet("background-color: rgba(35, 134, 54, 0.25); color: #3fb950; border: 1px solid #238636; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
         else:
-            badge_lang = QLabel("🇬🇧 English")
+            accent = self.voice_info.get("accent", "English")
+            flag = "🇺🇸" if "American" in accent else ("🇬🇧" if "British" in accent else "🌐")
+            badge_lang = QLabel(f"{flag} {accent}")
             badge_lang.setStyleSheet("background-color: rgba(31, 111, 235, 0.25); color: #58a6ff; border: 1px solid #1f6feb; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
         top_row.addWidget(badge_lang)
 
