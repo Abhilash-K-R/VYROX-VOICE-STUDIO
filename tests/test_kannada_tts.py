@@ -50,10 +50,11 @@ def test_voice_manager_kannada_filtering():
     kn_voices = vm.list_voices(filter_language="kn")
 
     assert len(en_voices) > 0
-    assert len(kn_voices) == 2
+    assert len(kn_voices) >= 2
     kn_ids = [v["id"] for v in kn_voices]
     assert "kn_deepa" in kn_ids
     assert "kn_ravi" in kn_ids
+    assert "kn_frifri" in kn_ids
 
     # Verify voice info
     deepa_info = vm.get_voice_info("kn_deepa")

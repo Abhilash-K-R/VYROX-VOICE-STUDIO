@@ -18,6 +18,8 @@ from app.tts.voice_manager import VoiceManager
 from app.tts.text_preprocessor import TextPreprocessor
 from app.tts.chunk_processor import ChunkProcessor
 from app.tts.kannada_engine import KannadaTTSEngine
+from app.tts.script_formatter import ScriptFormatter
+from app.tts.chirp3_engine import Chirp3Engine
 
 class CancellationToken:
     """Thread-safe cancellation flag for speech generation."""
@@ -55,6 +57,9 @@ class TTSEngine:
         # Kannada Engine
         self.kannada_engine = KannadaTTSEngine(model_manager.models_dir)
         
+        # Chirp 3: HD Engine
+        self.chirp3_engine = Chirp3Engine()
+        
         self.sample_rate = 24000
 
     def load_model(self, model_name: str = "kokoro-v1.0.onnx") -> kokoro_onnx.Kokoro:
@@ -82,6 +87,11 @@ class TTSEngine:
         v = (voice or "").lower().strip()
         return v.startswith("kn_") or v in ("female", "male", "deepa", "ravi")
 
+    def is_frifri_voice(self, voice: str) -> bool:
+        """Checks if selected voice is the 'frifri' conversational storyteller voice."""
+        v = (voice or "").lower().strip()
+        return "frifri" in v
+
     def generate_chunk(
         self,
         text: str,
@@ -91,24 +101,53 @@ class TTSEngine:
         language: Optional[str] = None
     ) -> Tuple[np.ndarray, int]:
         """Synthesizes speech for a single piece of text."""
-        cleaned = TextPreprocessor.clean_text(text)
+        is_frifri = self.is_frifri_voice(voice)
+        
+        # Format text with ScriptFormatter if pause tags or frifri voice
+        if is_frifri or "[" in text:
+            cleaned = ScriptFormatter.format_script(text, naturalize=is_frifri)
+        else:
+            cleaned = TextPreprocessor.clean_text(text)
+
         if not cleaned:
             return np.zeros(0, dtype=np.float32), self.sample_rate
 
         # Determine language (explicit or inferred)
         detected_lang = language or ("kn" if self.is_kannada_voice(voice) or TextPreprocessor.detect_language(cleaned) == "kn" else "en")
 
+        # 1. Chirp 3: HD Cloud synthesis if available for frifri
+        if is_frifri and self.chirp3_engine.is_available():
+            try:
+                chirp_locale = "kn-IN" if detected_lang == "kn" else "en-US"
+                chirp_persona = "Puck" if detected_lang == "kn" else "Charon"
+                return self.chirp3_engine.synthesize_chunk_chirp3(
+                    script_markup=cleaned,
+                    language_code=chirp_locale,
+                    voice_persona=chirp_persona,
+                    speaking_rate=speed
+                )
+            except Exception as e:
+                print(f"[TTSEngine] Chirp 3 HD Cloud synthesis bypassed, falling back to local studio: {e}")
+
+        # 2. Local Studio Synthesis (Offline)
+        # Convert any pause tags to acoustic pauses for local models
+        cleaned = ScriptFormatter.convert_pause_tags_for_offline(cleaned)
+
         if detected_lang == "kn" or self.is_kannada_voice(voice):
             # Route to Kannada Engine
-            return self.kannada_engine.generate_chunk(cleaned, voice=voice, speed=speed)
+            target_voice = "male" if is_frifri else voice
+            return self.kannada_engine.generate_chunk(cleaned, voice=target_voice, speed=speed)
         else:
             # Route to English Engine (Kokoro-82M)
             kokoro = self.load_model(model_name)
             speed_clamped = max(0.5, min(2.0, float(speed)))
+            
+            # Map frifri to warm conversational male base in Kokoro
+            actual_voice = "am_michael" if is_frifri else voice
             try:
                 samples, sr = kokoro.create(
                     text=cleaned,
-                    voice=voice,
+                    voice=actual_voice,
                     speed=speed_clamped,
                     lang="en-us"
                 )

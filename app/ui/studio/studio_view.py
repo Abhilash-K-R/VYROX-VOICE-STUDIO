@@ -115,6 +115,37 @@ class StudioView(QWidget):
         editor_hdr.addWidget(self.lbl_stats)
         editor_layout.addLayout(editor_hdr)
 
+        # Natural Pause Quick-Insert Toolbar
+        pause_bar = QHBoxLayout()
+        pause_bar.setSpacing(6)
+        lbl_pause = QLabel("Natural Pauses:")
+        lbl_pause.setStyleSheet("color: #8b949e; font-size: 11px; font-weight: 600;")
+        pause_bar.addWidget(lbl_pause)
+
+        self.btn_pause_short = QPushButton("+ [pause short] (200ms)")
+        self.btn_pause_short.setToolTip("Inserts a subtle micro-pause (ideal for commas or quick breath transitions)")
+        self.btn_pause_short.setStyleSheet("font-size: 11px; padding: 2px 8px; background-color: #21262d; color: #58a6ff; border: 1px solid #30363d; border-radius: 4px;")
+        self.btn_pause_short.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pause_short.clicked.connect(lambda: self._insert_pause_tag("[pause short]"))
+
+        self.btn_pause_med = QPushButton("+ [pause] (500ms)")
+        self.btn_pause_med.setToolTip("Inserts a natural sentence breath pause (400ms–600ms)")
+        self.btn_pause_med.setStyleSheet("font-size: 11px; padding: 2px 8px; background-color: #21262d; color: #a371f7; border: 1px solid #30363d; border-radius: 4px;")
+        self.btn_pause_med.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pause_med.clicked.connect(lambda: self._insert_pause_tag("[pause]"))
+
+        self.btn_pause_long = QPushButton("+ [pause long] (800ms)")
+        self.btn_pause_long.setToolTip("Inserts a dramatic section or topic reset pause (700ms–900ms)")
+        self.btn_pause_long.setStyleSheet("font-size: 11px; padding: 2px 8px; background-color: #21262d; color: #3fb950; border: 1px solid #30363d; border-radius: 4px;")
+        self.btn_pause_long.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pause_long.clicked.connect(lambda: self._insert_pause_tag("[pause long]"))
+
+        pause_bar.addWidget(self.btn_pause_short)
+        pause_bar.addWidget(self.btn_pause_med)
+        pause_bar.addWidget(self.btn_pause_long)
+        pause_bar.addStretch()
+        editor_layout.addLayout(pause_bar)
+
         self.text_editor = QPlainTextEdit()
         self.text_editor.setPlaceholderText("Paste or write your full YouTube video script here...\n\nVYROX Voice Studio will automatically break your script into natural sentence chunks and synthesize continuous, seamless human-like AI audio.")
         editor_layout.addWidget(self.text_editor)
@@ -365,6 +396,12 @@ class StudioView(QWidget):
         if text:
             self.text_editor.appendPlainText(text)
             self.status_message_requested.emit("Pasted script from clipboard.", "info")
+
+    def _insert_pause_tag(self, tag: str):
+        """Inserts a natural pause tag at current cursor position in the script editor."""
+        cursor = self.text_editor.textCursor()
+        cursor.insertText(f" {tag} ")
+        self.text_editor.setFocus()
 
     def _clear_script(self):
         self.text_editor.clear()

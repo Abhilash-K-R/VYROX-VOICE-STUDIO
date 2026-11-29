@@ -43,6 +43,22 @@ KANNADA_VOICE_METADATA: Dict[str, Dict[str, Any]] = {
         "style": "Storytelling & Documentary",
         "description": "Deep, clear, and engaging Kannada male voice with natural Karnataka cadence, ideal for storytelling and educational content.",
         "popular": True
+    },
+    "kn_frifri": {
+        "id": "kn_frifri",
+        "internal_voice": "male",
+        "name": "frifri (ಫ್ರಿಫ್ರಿ)",
+        "native_name": "ಫ್ರಿಫ್ರಿ",
+        "gender": "Male",
+        "language": "Kannada",
+        "language_code": "kn",
+        "language_native": "ಕನ್ನಡ",
+        "accent": "Karnataka (Conversational)",
+        "style": "Natural Conversational Storyteller",
+        "description": "Warm, natural, and expressive Kannada conversational male voice with natural breathing pauses and storytelling cadence.",
+        "popular": True,
+        "engine_type": "hybrid_chirp3",
+        "chirp3_persona": "Puck"
     }
 }
 

@@ -204,7 +204,12 @@ class VoiceLibraryView(QWidget):
     def _preview_voice(self, voice_id: str):
         """Auditions the chosen voice."""
         is_kn = self.engine.is_kannada_voice(voice_id)
-        if is_kn:
+        if "frifri" in voice_id.lower():
+            if is_kn:
+                preview_text = "ನಮಸ್ಕಾರ! ನಾನು ಫ್ರಿಫ್ರಿ. [pause short] ಇದು ನೈಸರ್ಗಿಕ ಸಂಭಾಷಣೆ ಮತ್ತು ಕಥೆ ಹೇಳುವ ಧ್ವನಿ."
+            else:
+                preview_text = "Hey there! I'm frifri. [pause short] Grab a cup of coffee, [pause] and let me tell you an engaging story."
+        elif is_kn:
             preview_text = "ನಮಸ್ಕಾರ! ಇದು ವೈರಾಕ್ಸ್ ವಾಯ್ಸ್ ಸ್ಟುಡಿಯೋದ ನೈಸರ್ಗಿಕ ಕನ್ನಡ ಧ್ವನಿ."
         else:
             preview_text = "Hello! This is a preview of my voice in VYROX Voice Studio."
