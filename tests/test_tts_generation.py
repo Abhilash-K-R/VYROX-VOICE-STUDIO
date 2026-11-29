@@ -31,6 +31,7 @@ def test_voices_discovery():
     voice_ids = [v["id"] for v in voices]
     assert "af_bella" in voice_ids
     assert "am_adam" in voice_ids
+    assert "am_onyx" in voice_ids
 
 def test_short_speech_generation(tts_engine):
     text = "Testing short speech synthesis with Kokoro."

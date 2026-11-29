@@ -48,6 +48,11 @@ ENGLISH_VOICE_METADATA: Dict[str, Dict[str, Any]] = {
         "accent": "American", "style": "Friendly Tech Review", "popular": True,
         "description": "Approachable, conversational tech reviewer cadence."
     },
+    "am_onyx": {
+        "id": "am_onyx", "name": "Onyx", "gender": "Male", "language": "English", "language_code": "en",
+        "accent": "American", "style": "Rich & Cinematic", "popular": True,
+        "description": "Deep, resonant, dramatic narration — great for movie trailers, history, and deep-toned video essays."
+    },
     
     # British Female
     "bf_emma": {
