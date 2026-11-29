@@ -1,0 +1,484 @@
+"""
+Voice Studio View for VYROX Voice Studio.
+The primary workstation where creators paste YouTube scripts, customize voice parameters,
+generate speech asynchronously, listen to playback, and export high quality audio.
+"""
+import os
+from typing import Optional
+import soundfile as sf
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
+    QPlainTextEdit, QComboBox, QSlider, QProgressBar, QFileDialog,
+    QApplication, QSplitter
+)
+from PySide6.QtCore import Signal, Qt, QTimer
+from app.tts.engine import TTSEngine
+from app.tts.voice_manager import VoiceManager
+from app.tts.model_manager import ModelManager
+from app.tts.text_preprocessor import TextPreprocessor
+from app.audio.generator import SpeechGenerationWorker
+from app.audio.player import AudioPlayer
+from app.audio.exporter import AudioExporter
+from app.projects.project_manager import ProjectManager
+from app.utils.file_utils import format_duration, sanitize_filename
+
+class StudioView(QWidget):
+    """The primary Voice Studio workspace."""
+
+    status_message_requested = Signal(str, str)  # message, level
+
+    def __init__(
+        self,
+        engine: TTSEngine,
+        voice_manager: VoiceManager,
+        model_manager: ModelManager,
+        project_manager: ProjectManager,
+        audio_player: AudioPlayer,
+        parent=None
+    ):
+        super().__init__(parent)
+        self.engine = engine
+        self.voice_manager = voice_manager
+        self.model_manager = model_manager
+        self.project_manager = project_manager
+        self.player = audio_player
+        
+        self.active_worker: Optional[SpeechGenerationWorker] = None
+        self._current_audio_data = None
+        self._current_audio_path = None
+        self._preview_worker: Optional[SpeechGenerationWorker] = None
+
+        self._init_ui()
+        self._populate_controls()
+        self._connect_signals()
+
+    def _init_ui(self):
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(28, 20, 28, 20)
+        main_layout.setSpacing(16)
+
+        # Top Bar: Project Name & Quick Actions
+        top_bar = QHBoxLayout()
+        top_bar.setSpacing(12)
+
+        self.lbl_project_title = QLabel("Untitled Project")
+        self.lbl_project_title.setProperty("class", "heading-1")
+        top_bar.addWidget(self.lbl_project_title)
+        top_bar.addStretch()
+
+        self.btn_save = QPushButton("💾 Save Project")
+        self.btn_save.setProperty("class", "btn-secondary")
+        self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        
+        self.btn_clear = QPushButton("🗑️ Clear Script")
+        self.btn_clear.setProperty("class", "btn-secondary")
+        self.btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        self.btn_paste = QPushButton("📋 Paste Clipboard")
+        self.btn_paste.setProperty("class", "btn-secondary")
+        self.btn_paste.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        top_bar.addWidget(self.btn_paste)
+        top_bar.addWidget(self.btn_clear)
+        top_bar.addWidget(self.btn_save)
+        main_layout.addLayout(top_bar)
+
+        # Content Area: Script Editor (Left) & Controls Panel (Right)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(8)
+
+        # Left: Script Editor Panel
+        editor_card = QFrame()
+        editor_card.setProperty("class", "card")
+        editor_layout = QVBoxLayout(editor_card)
+        editor_layout.setContentsMargins(16, 16, 16, 16)
+        editor_layout.setSpacing(10)
+
+        editor_hdr = QHBoxLayout()
+        lbl_script = QLabel("Script Editor")
+        lbl_script.setProperty("class", "heading-2")
+        editor_hdr.addWidget(lbl_script)
+        editor_hdr.addStretch()
+
+        # Word & Char counts
+        self.lbl_stats = QLabel("0 words  •  0 characters  •  Est. 0:00")
+        self.lbl_stats.setProperty("class", "badge")
+        editor_hdr.addWidget(self.lbl_stats)
+        editor_layout.addLayout(editor_hdr)
+
+        self.text_editor = QPlainTextEdit()
+        self.text_editor.setPlaceholderText("Paste or write your full YouTube video script here...\n\nVYROX Voice Studio will automatically break your script into natural sentence chunks and synthesize continuous, seamless human-like AI audio.")
+        editor_layout.addWidget(self.text_editor)
+        splitter.addWidget(editor_card)
+
+        # Right: Voice & Audio Settings Panel
+        controls_card = QFrame()
+        controls_card.setProperty("class", "card")
+        controls_card.setFixedWidth(360)
+        controls_layout = QVBoxLayout(controls_card)
+        controls_layout.setContentsMargins(16, 16, 16, 16)
+        controls_layout.setSpacing(14)
+
+        lbl_settings = QLabel("Speech Configuration")
+        lbl_settings.setProperty("class", "heading-2")
+        controls_layout.addWidget(lbl_settings)
+
+        # Voice Selector
+        controls_layout.addWidget(QLabel("AI Voice:"))
+        voice_row = QHBoxLayout()
+        self.combo_voices = QComboBox()
+        self.btn_voice_preview = QPushButton("▶ Preview")
+        self.btn_voice_preview.setFixedWidth(85)
+        self.btn_voice_preview.setCursor(Qt.CursorShape.PointingHandCursor)
+        voice_row.addWidget(self.combo_voices, 1)
+        voice_row.addWidget(self.btn_voice_preview)
+        controls_layout.addLayout(voice_row)
+
+        # Voice Style Description Label
+        self.lbl_voice_desc = QLabel("Style: Warm & Natural Narrator")
+        self.lbl_voice_desc.setProperty("class", "muted")
+        controls_layout.addWidget(self.lbl_voice_desc)
+
+        # Speech Speed Slider
+        speed_header = QHBoxLayout()
+        speed_header.addWidget(QLabel("Speaking Speed:"))
+        self.lbl_speed_val = QLabel("1.00x")
+        self.lbl_speed_val.setStyleSheet("font-weight: 700; color: #a371f7;")
+        speed_header.addStretch()
+        speed_header.addWidget(self.lbl_speed_val)
+
+        btn_reset_speed = QPushButton("↺")
+        btn_reset_speed.setFixedSize(24, 24)
+        btn_reset_speed.setToolTip("Reset to 1.00x")
+        btn_reset_speed.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_reset_speed.clicked.connect(lambda: self.slider_speed.setValue(100))
+        speed_header.addWidget(btn_reset_speed)
+        controls_layout.addLayout(speed_header)
+
+        self.slider_speed = QSlider(Qt.Orientation.Horizontal)
+        self.slider_speed.setRange(50, 200)  # 0.5x to 2.0x
+        self.slider_speed.setValue(100)
+        self.slider_speed.setCursor(Qt.CursorShape.PointingHandCursor)
+        controls_layout.addWidget(self.slider_speed)
+
+        # AI Model Selection
+        controls_layout.addWidget(QLabel("AI Engine Model:"))
+        self.combo_models = QComboBox()
+        controls_layout.addWidget(self.combo_models)
+
+        controls_layout.addStretch()
+
+        # Generation Status & Progress Section
+        self.lbl_progress = QLabel("Ready to generate")
+        self.lbl_progress.setProperty("class", "muted")
+        controls_layout.addWidget(self.lbl_progress)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(True)
+        controls_layout.addWidget(self.progress_bar)
+
+        # Action Buttons
+        btn_box = QHBoxLayout()
+        btn_box.setSpacing(10)
+
+        self.btn_generate = QPushButton("⚡ Generate Speech")
+        self.btn_generate.setProperty("class", "btn-primary")
+        self.btn_generate.setFixedHeight(42)
+        self.btn_generate.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        self.btn_cancel = QPushButton("Cancel")
+        self.btn_cancel.setProperty("class", "btn-danger")
+        self.btn_cancel.setFixedHeight(42)
+        self.btn_cancel.setEnabled(False)
+        self.btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        btn_box.addWidget(self.btn_generate, 2)
+        btn_box.addWidget(self.btn_cancel, 1)
+        controls_layout.addLayout(btn_box)
+
+        splitter.addWidget(controls_card)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 0)
+        main_layout.addWidget(splitter)
+
+    def _populate_controls(self):
+        # Populate Voices
+        self.combo_voices.clear()
+        voices = self.voice_manager.list_voices()
+        for v in voices:
+            self.combo_voices.addItem(f"{v['name']} ({v['accent']} {v['gender']})", v['id'])
+
+        # Set default to af_bella if available
+        index = self.combo_voices.findData("af_bella")
+        if index >= 0:
+            self.combo_voices.setCurrentIndex(index)
+        self._on_voice_changed(self.combo_voices.currentIndex())
+
+        # Populate Models
+        self.combo_models.clear()
+        models = self.model_manager.list_available_models()
+        for m in models:
+            self.combo_models.addItem(m['display_name'], m['filename'])
+
+    def _connect_signals(self):
+        self.text_editor.textChanged.connect(self._update_script_stats)
+        self.combo_voices.currentIndexChanged.connect(self._on_voice_changed)
+        self.btn_voice_preview.clicked.connect(self._on_preview_voice)
+        self.slider_speed.valueChanged.connect(self._on_speed_slider_changed)
+        
+        self.btn_paste.clicked.connect(self._paste_from_clipboard)
+        self.btn_clear.clicked.connect(self._clear_script)
+        self.btn_save.clicked.connect(self._save_project)
+        
+        self.btn_generate.clicked.connect(self._start_generation)
+        self.btn_cancel.clicked.connect(self._cancel_generation)
+
+    def _on_speed_slider_changed(self, value: int):
+        speed = value / 100.0
+        self.lbl_speed_val.setText(f"{speed:.2f}x")
+        self._update_script_stats()
+
+    def _on_voice_changed(self, index: int):
+        voice_id = self.combo_voices.currentData()
+        if voice_id:
+            info = self.voice_manager.get_voice_info(voice_id)
+            self.lbl_voice_desc.setText(f"Style: {info.get('style', 'Natural Voice')}")
+
+    def _update_script_stats(self):
+        text = self.text_editor.toPlainText()
+        words = TextPreprocessor.get_word_count(text)
+        chars = TextPreprocessor.get_char_count(text)
+        speed = self.slider_speed.value() / 100.0
+        est_sec = TextPreprocessor.estimate_duration_seconds(text, speed=speed)
+        self.lbl_stats.setText(f"{words} words  •  {chars} characters  •  Est. {format_duration(est_sec)}")
+
+    def _paste_from_clipboard(self):
+        clipboard = QApplication.clipboard()
+        text = clipboard.text()
+        if text:
+            self.text_editor.appendPlainText(text)
+            self.status_message_requested.emit("Pasted script from clipboard.", "info")
+
+    def _clear_script(self):
+        self.text_editor.clear()
+        self.progress_bar.setValue(0)
+        self.lbl_progress.setText("Script cleared.")
+
+    def _save_project(self):
+        script = self.text_editor.toPlainText()
+        voice = self.combo_voices.currentData() or "af_bella"
+        speed = self.slider_speed.value() / 100.0
+        p = self.project_manager.save_current_project(
+            script=script,
+            voice=voice,
+            speed=speed
+        )
+        self.status_message_requested.emit(f"Project '{p.name}' saved.", "success")
+
+    def load_project(self, project_id: str):
+        """Loads a project into the Voice Studio."""
+        if not project_id:
+            return
+        p = self.project_manager.open_project(project_id)
+        self.lbl_project_title.setText(p.name)
+        self.text_editor.setPlainText(p.script)
+        
+        # Select voice
+        idx = self.combo_voices.findData(p.voice)
+        if idx >= 0:
+            self.combo_voices.setCurrentIndex(idx)
+            
+        # Select speed
+        speed_val = int(p.speed * 100)
+        self.slider_speed.setValue(speed_val)
+
+        # If previous audio exists, load into player
+        if p.last_audio_path and os.path.exists(p.last_audio_path):
+            self.player.load_audio(p.last_audio_path)
+            self._current_audio_path = p.last_audio_path
+
+        self.status_message_requested.emit(f"Loaded project: {p.name}", "info")
+
+    def set_voice(self, voice_id: str):
+        """Sets the selected voice from external action (e.g. Voice Library)."""
+        idx = self.combo_voices.findData(voice_id)
+        if idx >= 0:
+            self.combo_voices.setCurrentIndex(idx)
+
+    def _on_preview_voice(self):
+        """Generates and plays a quick voice preview sentence."""
+        voice_id = self.combo_voices.currentData()
+        if not voice_id:
+            return
+
+        preview_text = "Hello! This is a preview of my voice in VYROX Voice Studio."
+        model_name = self.combo_models.currentData() or "kokoro-v1.0.onnx"
+        speed = self.slider_speed.value() / 100.0
+
+        self.btn_voice_preview.setEnabled(False)
+        self.btn_voice_preview.setText("Loading...")
+
+        def on_preview_done(result):
+            self.btn_voice_preview.setEnabled(True)
+            self.btn_voice_preview.setText("▶ Preview")
+            audio = result.get("audio")
+            sr = result.get("sample_rate", 24000)
+            if audio is not None and len(audio) > 0:
+                preview_path = os.path.join("data", "temporary", f"preview_{voice_id}.wav")
+                os.makedirs(os.path.dirname(preview_path), exist_ok=True)
+                sf.write(preview_path, audio, sr)
+                self.player.load_audio(preview_path)
+                self.player.play()
+
+        def on_preview_failed(err):
+            self.btn_voice_preview.setEnabled(True)
+            self.btn_voice_preview.setText("▶ Preview")
+            self.status_message_requested.emit(f"Preview failed: {err}", "error")
+
+        self._preview_worker = SpeechGenerationWorker(
+            engine=self.engine,
+            script=preview_text,
+            voice=voice_id,
+            speed=speed,
+            model_name=model_name,
+            temp_dir="data/temporary"
+        )
+        self._preview_worker.generation_finished.connect(on_preview_done)
+        self._preview_worker.generation_failed.connect(on_preview_failed)
+        self._preview_worker.start()
+
+    def _start_generation(self):
+        """Begins asynchronous long-script generation."""
+        script = self.text_editor.toPlainText().strip()
+        valid, msg = TextPreprocessor.validate_script(script)
+        if not valid:
+            self.status_message_requested.emit(msg, "warning")
+            return
+
+        voice = self.combo_voices.currentData() or "af_bella"
+        speed = self.slider_speed.value() / 100.0
+        model_name = self.combo_models.currentData() or "kokoro-v1.0.onnx"
+
+        # Update UI state
+        self.btn_generate.setEnabled(False)
+        self.btn_cancel.setEnabled(True)
+        self.progress_bar.setValue(0)
+        self.lbl_progress.setText("Starting sentence-aware chunk generation...")
+
+        self.active_worker = SpeechGenerationWorker(
+            engine=self.engine,
+            script=script,
+            voice=voice,
+            speed=speed,
+            model_name=model_name,
+            temp_dir="data/temporary"
+        )
+
+        self.active_worker.progress_updated.connect(self._on_generation_progress)
+        self.active_worker.generation_finished.connect(self._on_generation_finished)
+        self.active_worker.generation_failed.connect(self._on_generation_failed)
+        self.active_worker.generation_cancelled.connect(self._on_generation_cancelled)
+        self.active_worker.start()
+
+    def _on_generation_progress(self, current: int, total: int, msg: str):
+        if total > 0:
+            pct = int((current / total) * 100)
+            self.progress_bar.setValue(pct)
+        self.lbl_progress.setText(msg)
+
+    def _on_generation_finished(self, result: dict):
+        self.btn_generate.setEnabled(True)
+        self.btn_cancel.setEnabled(False)
+        self.progress_bar.setValue(100)
+        
+        audio = result.get("audio")
+        sr = result.get("sample_rate", 24000)
+        dur = result.get("duration", 0.0)
+        elapsed = result.get("elapsed_sec", 0.0)
+        rtf = result.get("real_time_factor", 0.0)
+
+        self._current_audio_data = audio
+        
+        # Save master audio to data/generated_audio
+        proj_name = self.project_manager.active_project.name if self.project_manager.active_project else "Voiceover"
+        clean_name = sanitize_filename(proj_name)
+        out_filename = f"{clean_name}_{int(elapsed)}.wav"
+        out_path = os.path.join("data", "generated_audio", out_filename)
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        
+        AudioExporter.export_wav(audio, out_path, sr)
+        self._current_audio_path = out_path
+
+        # Update project record
+        self.project_manager.save_current_project(
+            last_audio_path=out_path,
+            duration=dur,
+            status="completed"
+        )
+
+        # Record in Audio History
+        voice = self.combo_voices.currentData() or "af_bella"
+        speed = self.slider_speed.value() / 100.0
+        self.project_manager.record_generated_audio(
+            title=proj_name,
+            file_path=out_path,
+            format_type="wav",
+            duration=dur,
+            voice=voice,
+            speed=speed
+        )
+
+        # Load into Audio Player
+        self.player.load_audio(out_path)
+        self.player.play()
+
+        msg = f"Speech generation complete! {dur:.1f}s audio generated in {elapsed:.1f}s (RTF: {rtf:.2f}x)."
+        self.lbl_progress.setText(msg)
+        self.status_message_requested.emit(msg, "success")
+
+    def _on_generation_failed(self, error_msg: str):
+        self.btn_generate.setEnabled(True)
+        self.btn_cancel.setEnabled(False)
+        self.lbl_progress.setText(f"Generation failed: {error_msg}")
+        self.status_message_requested.emit(f"Speech generation error: {error_msg}", "error")
+
+    def _on_generation_cancelled(self):
+        self.btn_generate.setEnabled(True)
+        self.btn_cancel.setEnabled(False)
+        self.lbl_progress.setText("Generation cancelled by user.")
+        self.status_message_requested.emit("Generation cancelled.", "warning")
+
+    def _cancel_generation(self):
+        if self.active_worker and self.active_worker.isRunning():
+            self.lbl_progress.setText("Cancelling...")
+            self.active_worker.cancel()
+
+    def export_audio(self, fmt: str = "mp3"):
+        """Prompts user for destination file and exports current audio."""
+        if self._current_audio_data is None:
+            if self._current_audio_path and os.path.exists(self._current_audio_path):
+                data, sr = sf.read(self._current_audio_path)
+                self._current_audio_data = data
+            else:
+                self.status_message_requested.emit("No generated audio to export. Generate speech first.", "warning")
+                return
+
+        proj_name = self.project_manager.active_project.name if self.project_manager.active_project else "voiceover"
+        default_filename = f"{sanitize_filename(proj_name)}.{fmt.lower()}"
+        
+        filter_str = "MP3 Audio (*.mp3)" if fmt.lower() == "mp3" else "WAV Audio (*.wav)"
+        dest_path, _ = QFileDialog.getSaveFileName(self, f"Export {fmt.upper()} Audio", default_filename, filter_str)
+        if not dest_path:
+            return
+
+        try:
+            AudioExporter.export_audio(
+                audio_data=self._current_audio_data,
+                dest_path=dest_path,
+                export_format=fmt.lower(),
+                sample_rate=24000
+            )
+            self.status_message_requested.emit(f"Successfully exported {fmt.upper()} to {os.path.basename(dest_path)}", "success")
+        except Exception as e:
+            self.status_message_requested.emit(f"Export failed: {e}", "error")

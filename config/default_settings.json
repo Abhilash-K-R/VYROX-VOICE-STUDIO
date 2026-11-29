@@ -1,0 +1,31 @@
+{
+  "application": {
+    "name": "VYROX Voice Studio",
+    "version": "1.0.0",
+    "theme": "dark",
+    "auto_save_interval_sec": 30
+  },
+  "tts": {
+    "model_name": "kokoro-v1.0.onnx",
+    "voice_name": "af_bella",
+    "default_speed": 1.0,
+    "sample_rate": 24000,
+    "chunk_word_threshold": 40,
+    "pause_between_sentences_sec": 0.25,
+    "pause_between_paragraphs_sec": 0.55
+  },
+  "audio": {
+    "default_export_format": "mp3",
+    "default_export_quality": 320,
+    "keep_wav_on_export": true
+  },
+  "paths": {
+    "models_dir": "models",
+    "voices_dir": "voices",
+    "data_dir": "data",
+    "projects_dir": "data/projects",
+    "generated_audio_dir": "data/generated_audio",
+    "temp_dir": "data/temporary",
+    "database_file": "data/history.db"
+  }
+}

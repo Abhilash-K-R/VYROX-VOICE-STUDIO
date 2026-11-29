@@ -1,0 +1,53 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+# C extensions
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local databases and runtime data
+data/history.db
+data/history.db-wal
+data/history.db-shm
+data/temporary/*
+!data/temporary/.gitkeep
+data/generated_audio/*
+!data/generated_audio/.gitkeep
+data/projects/*
+!data/projects/.gitkeep
+
+# Large AI Model & Voice binaries (>100MB GitHub limit)
+# Note: models and voices are automatically downloaded via 'python scripts/download_models.py'
+models/*.onnx
+!models/.gitkeep
+voices/*.bin
+!voices/.gitkeep
+*.tmp
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
