@@ -44,10 +44,6 @@ collect_packages = [
     'isodate',
     'rdflib',
     'babel',
-    'torch',
-    'transformers',
-    'safetensors',
-    'tokenizers',
 ]
 
 for pkg in collect_packages:
