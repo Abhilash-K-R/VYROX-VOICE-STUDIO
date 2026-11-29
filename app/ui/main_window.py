@@ -141,6 +141,7 @@ class MainWindow(QMainWindow):
         self.player_widget.export_mp3_requested.connect(lambda: self.view_studio.export_audio("mp3"))
 
         # Toast notifications from all views
+        self.audio_player.error_occurred.connect(lambda err: self.toast.show_message(err, "error"))
         self.view_studio.status_message_requested.connect(self.toast.show_message)
         self.view_voices.status_message_requested.connect(self.toast.show_message)
         self.view_audio.status_message_requested.connect(self.toast.show_message)

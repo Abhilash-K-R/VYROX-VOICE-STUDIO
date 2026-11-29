@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QScrollArea, QGridLayout, QComboBox
 )
 from PySide6.QtCore import Signal, Qt
+from app.core.configuration import Configuration
 from app.tts.voice_manager import VoiceManager
 from app.tts.engine import TTSEngine
 from app.audio.generator import SpeechGenerationWorker
@@ -216,11 +217,13 @@ class VoiceLibraryView(QWidget):
 
         self.status_message_requested.emit(f"Generating voice preview for {voice_id}...", "info")
 
+        temp_dir = Configuration.get_instance().get_path("temp_dir")
+
         def on_done(res):
             audio = res.get("audio")
             sr = res.get("sample_rate", 24000)
             if audio is not None and len(audio) > 0:
-                p = os.path.join("data", "temporary", f"preview_{voice_id}.wav")
+                p = os.path.abspath(os.path.join(temp_dir, f"preview_{voice_id}.wav"))
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 sf.write(p, audio, sr)
                 self.player.load_audio(p)
@@ -237,7 +240,7 @@ class VoiceLibraryView(QWidget):
             speed=1.0,
             model_name="kokoro-v1.0.onnx",
             language="kn" if is_kn else "en",
-            temp_dir="data/temporary"
+            temp_dir=temp_dir
         )
         self._preview_worker.generation_finished.connect(on_done)
         self._preview_worker.generation_failed.connect(on_fail)

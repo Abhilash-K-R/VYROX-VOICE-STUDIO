@@ -496,13 +496,15 @@ class StudioView(QWidget):
         self.btn_voice_preview.setEnabled(False)
         self.btn_voice_preview.setText("Loading...")
 
+        temp_dir = Configuration.get_instance().get_path("temp_dir")
+
         def on_preview_done(result):
             self.btn_voice_preview.setEnabled(True)
             self.btn_voice_preview.setText("▶ Preview")
             audio = result.get("audio")
             sr = result.get("sample_rate", 24000)
             if audio is not None and len(audio) > 0:
-                preview_path = os.path.join("data", "temporary", f"preview_{voice_id}.wav")
+                preview_path = os.path.abspath(os.path.join(temp_dir, f"preview_{voice_id}.wav"))
                 os.makedirs(os.path.dirname(preview_path), exist_ok=True)
                 sf.write(preview_path, audio, sr)
                 self.player.load_audio(preview_path)
@@ -520,7 +522,7 @@ class StudioView(QWidget):
             speed=speed,
             model_name=model_name,
             language=self._current_language,
-            temp_dir="data/temporary"
+            temp_dir=temp_dir
         )
         self._preview_worker.generation_finished.connect(on_preview_done)
         self._preview_worker.generation_failed.connect(on_preview_failed)

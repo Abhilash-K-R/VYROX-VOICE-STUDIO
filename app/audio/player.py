@@ -42,14 +42,15 @@ class AudioPlayer(QObject):
 
     def load_audio(self, file_path: str):
         """Loads an audio file into the player."""
-        if not os.path.exists(file_path):
-            self.error_occurred.emit(f"Audio file not found: {file_path}")
+        abs_path = os.path.abspath(file_path)
+        if not os.path.exists(abs_path):
+            self.error_occurred.emit(f"Audio file not found: {abs_path}")
             return
             
-        self._current_file = file_path
-        url = QUrl.fromLocalFile(file_path)
+        self._current_file = abs_path
+        url = QUrl.fromLocalFile(abs_path)
         self.player.setSource(url)
-        self.status_changed.emit(f"Loaded: {os.path.basename(file_path)}")
+        self.status_changed.emit(f"Loaded: {os.path.basename(abs_path)}")
 
     def play(self):
         """Starts or resumes playback."""

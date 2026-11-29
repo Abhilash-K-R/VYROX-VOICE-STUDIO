@@ -28,6 +28,8 @@ hiddenimports = [
     'scipy.signal',
     'torch',
     'sqlite3',
+    'safetensors',
+    'safetensors.torch',
 ]
 
 # Packages whose data files and internal modules must be bundled
@@ -41,6 +43,7 @@ collect_packages = [
     'isodate',
     'rdflib',
     'babel',
+    'safetensors',
 ]
 
 for pkg in collect_packages:
@@ -60,7 +63,7 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         'tkinter', 'matplotlib', 'pandas', 'IPython',
-        'transformers', 'tokenizers', 'safetensors',
+        'transformers', 'tokenizers',
         'pytest', 'sklearn', 'sympy', 'jinja2', 'pyarrow', 'dask', 'numba', 'llvmlite', 'rich', 'lxml', 'opentelemetry'
     ],
     win_no_prefer_redirects=False,
