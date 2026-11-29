@@ -27,9 +27,6 @@ hiddenimports = [
     'scipy',
     'scipy.signal',
     'torch',
-    'transformers',
-    'safetensors',
-    'tokenizers',
     'sqlite3',
 ]
 
@@ -61,7 +58,11 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['tkinter', 'matplotlib', 'pandas', 'IPython'],
+    excludes=[
+        'tkinter', 'matplotlib', 'pandas', 'IPython',
+        'transformers', 'tokenizers', 'safetensors',
+        'pytest', 'sklearn', 'sympy', 'jinja2', 'pyarrow', 'dask', 'numba', 'llvmlite', 'rich', 'lxml', 'opentelemetry'
+    ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

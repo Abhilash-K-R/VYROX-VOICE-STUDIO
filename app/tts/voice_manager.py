@@ -55,8 +55,8 @@ ENGLISH_VOICE_METADATA: Dict[str, Dict[str, Any]] = {
     },
     "am_frifri": {
         "id": "am_frifri", "name": "frifri", "gender": "Male", "language": "English", "language_code": "en",
-        "accent": "Conversational", "style": "Natural Conversational Storyteller", "popular": True,
-        "description": "Warm, authentic coffee-chat conversational male voice with natural breathing pauses, spoken contractions, and close-mic podcast warmth.",
+        "accent": "American", "style": "Natural Conversational Storyteller", "popular": True,
+        "description": "Warm, authentic conversational English male voice with natural breathing pauses, spoken contractions, and close-mic podcast warmth.",
         "engine_type": "hybrid_chirp3",
         "chirp3_persona": "Charon"
     },
