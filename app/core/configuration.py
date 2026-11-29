@@ -3,6 +3,7 @@ Configuration Manager for VYROX Voice Studio
 Handles loading, updating, persisting user preferences and application paths.
 """
 import os
+import sys
 import json
 from pathlib import Path
 from typing import Any, Dict
@@ -13,7 +14,13 @@ class Configuration:
     _instance = None
     
     def __init__(self, config_dir: str = None, root_dir: str = None):
-        self.root_dir = root_dir or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        if root_dir:
+            self.root_dir = os.path.abspath(root_dir)
+        elif getattr(sys, "frozen", False):
+            self.root_dir = os.path.dirname(os.path.abspath(sys.executable))
+        else:
+            self.root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+            
         self.config_dir = config_dir or os.path.join(self.root_dir, "config")
         self.config_path = os.path.join(self.config_dir, "settings.json")
         self.default_config_path = os.path.join(self.config_dir, "default_settings.json")
