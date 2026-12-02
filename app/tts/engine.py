@@ -20,6 +20,7 @@ from app.tts.chunk_processor import ChunkProcessor
 from app.tts.kannada_engine import KannadaTTSEngine
 from app.tts.script_formatter import ScriptFormatter
 from app.tts.chirp3_engine import Chirp3Engine
+from app.tts.openvoice_converter import OpenVoiceV2Converter
 from app.audio.processor import AudioProcessor
 
 class CancellationToken:
@@ -60,7 +61,12 @@ class TTSEngine:
         
         # Chirp 3: HD Engine
         self.chirp3_engine = Chirp3Engine()
-        
+
+        # OpenVoice V2 Tone-Color Converter (lazy-loaded for custom_* cloned voices)
+        self.openvoice_converter = OpenVoiceV2Converter(
+            os.path.join(model_manager.models_dir, "openvoice_v2")
+        )
+
         self.sample_rate = 24000
 
     def load_model(self, model_name: str = "kokoro-v1.0.onnx") -> kokoro_onnx.Kokoro:
@@ -86,6 +92,9 @@ class TTSEngine:
     def is_kannada_voice(self, voice: str) -> bool:
         """Determines if a voice ID belongs to the native Kannada engine."""
         v = (voice or "").lower().strip()
+        if v.startswith("custom_"):
+            info = self.voice_manager.get_voice_info(voice)
+            return info.get("language_code") == "kn"
         return v.startswith("kn_") or v in ("female", "male", "deepa", "ravi")
 
     def is_frifri_voice(self, voice: str) -> bool:
@@ -144,15 +153,19 @@ class TTSEngine:
         # 2. Local Studio Synthesis (Offline)
         cleaned = ScriptFormatter.convert_pause_tags_for_offline(cleaned)
 
+        is_custom = (voice or "").lower().strip().startswith("custom_")
+        custom_info = self.voice_manager.get_voice_info(voice) if is_custom else {}
+        base_voice = custom_info.get("base_voice", voice) if is_custom else voice
+
         if detected_lang == "kn" or self.is_kannada_voice(voice):
-            target_voice = "male" if is_frifri else voice
-            return self.kannada_engine.generate_chunk(cleaned, voice=target_voice, speed=speed)
+            target_voice = "male" if is_frifri else base_voice
+            samples, sr = self.kannada_engine.generate_chunk(cleaned, voice=target_voice, speed=speed)
         else:
             kokoro = self.load_model(model_name)
             effective_speed = float(speed) * 0.96 if is_frifri else float(speed)
             speed_clamped = max(0.5, min(2.0, effective_speed))
 
-            actual_voice = self._resolve_kokoro_voice(kokoro, voice, is_frifri)
+            actual_voice = self._resolve_kokoro_voice(kokoro, base_voice, is_frifri)
             try:
                 samples, sr = kokoro.create(
                     text=cleaned,
@@ -160,9 +173,23 @@ class TTSEngine:
                     speed=speed_clamped,
                     lang="en-us"
                 )
-                return samples, sr
             except Exception as e:
                 raise TTSError(f"English synthesis failed on text '{text[:30]}...': {e}")
+
+        # 3. OpenVoice V2 Tone-Color Conversion for custom_* cloned voices
+        if is_custom and len(samples) > 0:
+            se_path = custom_info.get("se_path")
+            if not se_path or not os.path.exists(se_path):
+                raise TTSError(f"Cloned speaker embedding missing for '{voice}'.")
+            if not self.openvoice_converter.is_available():
+                raise TTSError(
+                    "OpenVoice V2 converter weights are not downloaded. "
+                    "Open the Voice Clone tab to download them."
+                )
+            target_se = np.load(se_path)
+            samples = self.openvoice_converter.convert_tone_color(samples, sr, target_se)
+
+        return samples, sr
 
     def generate_script(
         self,

@@ -10,10 +10,12 @@ import time
 MODELS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
 VOICES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "voices"))
 KANNADA_DIR = os.path.join(MODELS_DIR, "kannada")
+OPENVOICE_DIR = os.path.join(MODELS_DIR, "openvoice_v2")
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(VOICES_DIR, exist_ok=True)
 os.makedirs(KANNADA_DIR, exist_ok=True)
+os.makedirs(OPENVOICE_DIR, exist_ok=True)
 
 DOWNLOADS = [
     {
@@ -39,11 +41,24 @@ DOWNLOADS = [
         "url": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-kannada/resolve/main/vocoder.safetensors",
         "dest": os.path.join(KANNADA_DIR, "vocoder.safetensors"),
         "desc": "Indic-Tiny-TTS Kannada Vocos Vocoder (24kHz)"
+    },
+    {
+        "name": "openvoice_v2_config.json",
+        "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter/config.json",
+        "dest": os.path.join(OPENVOICE_DIR, "config.json"),
+        "desc": "OpenVoice V2 Tone-Color Converter Config",
+        "min_bytes": 100
+    },
+    {
+        "name": "openvoice_v2_checkpoint.pth",
+        "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter/checkpoint.pth",
+        "dest": os.path.join(OPENVOICE_DIR, "checkpoint.pth"),
+        "desc": "OpenVoice V2 Tone-Color Converter Weights"
     }
 ]
 
-def download_file(url: str, dest: str, desc: str):
-    if os.path.exists(dest) and os.path.getsize(dest) > 1000000:
+def download_file(url: str, dest: str, desc: str, min_bytes: int = 1000000):
+    if os.path.exists(dest) and os.path.getsize(dest) >= min_bytes:
         print(f"[OK] {desc} already exists at {dest} ({os.path.getsize(dest) / 1024 / 1024:.2f} MB)")
         return True
 
@@ -67,10 +82,30 @@ def download_file(url: str, dest: str, desc: str):
             sys.stdout.flush()
             
     try:
-        opener = urllib.request.build_opener()
-        opener.addheaders = [('User-Agent', 'Mozilla/5.0')]
-        urllib.request.install_opener(opener)
-        urllib.request.urlretrieve(url, tmp_dest, reporthook=reporthook)
+        for attempt in range(1, 4):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=30) as resp, open(tmp_dest, "wb") as out_f:
+                    total_size = int(resp.headers.get("Content-Length", 0) or 0)
+                    downloaded = 0
+                    while True:
+                        chunk = resp.read(1024 * 128)
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        downloaded += len(chunk)
+                        now = time.time()
+                        if now - last_print > 1.0 or (total_size > 0 and downloaded >= total_size):
+                            last_print = now
+                            percent = (downloaded / total_size * 100) if total_size > 0 else 0
+                            speed = downloaded / (now - start_time) / (1024 * 1024) if (now - start_time) > 0 else 0
+                            sys.stdout.write(f"\r  Progress: {percent:.1f}% ({downloaded / 1024 / 1024:.1f}/{total_size / 1024 / 1024:.1f} MB) at {speed:.2f} MB/s   ")
+                            sys.stdout.flush()
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(1.5 * attempt)
         print()
         if os.path.exists(dest):
             os.remove(dest)
@@ -92,7 +127,7 @@ def main():
     print("=" * 60)
     success = True
     for item in DOWNLOADS:
-        ok = download_file(item["url"], item["dest"], item["desc"])
+        ok = download_file(item["url"], item["dest"], item["desc"], min_bytes=item.get("min_bytes", 1000000))
         if not ok:
             success = False
             break

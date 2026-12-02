@@ -41,7 +41,10 @@ class VoiceCard(QFrame):
         top_row.addStretch()
 
         lang_code = self.voice_info.get("language_code", "en")
-        if lang_code == "kn":
+        if self.voice_info.get("is_custom"):
+            badge_lang = QLabel("🧬 Cloned")
+            badge_lang.setStyleSheet("background-color: rgba(163, 113, 247, 0.25); color: #a371f7; border: 1px solid #8957e5; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
+        elif lang_code == "kn":
             badge_lang = QLabel("🇮🇳 Kannada")
             badge_lang.setStyleSheet("background-color: rgba(35, 134, 54, 0.25); color: #3fb950; border: 1px solid #238636; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;")
         else:

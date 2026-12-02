@@ -53,6 +53,7 @@ class Sidebar(QFrame):
             (0, "Dashboard", "📊"),
             (1, "Voice Studio", "🎙️"),
             (2, "Voice Library", "👥"),
+            (6, "Voice Clone", "🧬"),
             (3, "Audio Library", "🎵"),
             (4, "Project History", "📁"),
             (5, "Settings", "⚙️")

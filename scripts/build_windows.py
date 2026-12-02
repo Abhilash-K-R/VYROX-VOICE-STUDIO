@@ -58,6 +58,10 @@ def build_package():
                 if not os.path.exists(dest_f):
                     print(f"  Copying Kannada model package: {f}...")
                     shutil.copytree(src_f, dest_f)
+            elif os.path.isdir(src_f) and f == "openvoice_v2":
+                if not os.path.exists(dest_f):
+                    print(f"  Copying OpenVoice V2 converter package: {f}...")
+                    shutil.copytree(src_f, dest_f)
 
     # Voices
     dest_voices = os.path.join(RELEASE_DIR, "voices")
@@ -79,7 +83,7 @@ def build_package():
         shutil.copy2(src_cfg, os.path.join(dest_config, "default_settings.json"))
 
     # Data folders
-    for sub in ["projects", "generated_audio", "temporary"]:
+    for sub in ["projects", "generated_audio", "temporary", "custom_voices"]:
         os.makedirs(os.path.join(RELEASE_DIR, "data", sub), exist_ok=True)
 
     # 4. Write Quick-Start README

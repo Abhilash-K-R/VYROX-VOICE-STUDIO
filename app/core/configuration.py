@@ -83,6 +83,7 @@ class Configuration:
                 "models_dir": "models",
                 "voices_dir": "voices",
                 "data_dir": "data",
+                "custom_voices_dir": "data/custom_voices",
                 "projects_dir": "data/projects",
                 "generated_audio_dir": "data/generated_audio",
                 "temp_dir": "data/temporary",
@@ -101,7 +102,7 @@ class Configuration:
 
     def _ensure_directories(self):
         """Ensures all configured data directories exist."""
-        for path_key in ["models_dir", "voices_dir", "data_dir", "projects_dir", "generated_audio_dir", "temp_dir"]:
+        for path_key in ["models_dir", "voices_dir", "data_dir", "custom_voices_dir", "projects_dir", "generated_audio_dir", "temp_dir"]:
             full_path = self.get_path(path_key)
             os.makedirs(full_path, exist_ok=True)
 

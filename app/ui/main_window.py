@@ -27,6 +27,7 @@ from app.ui.components.toast import ToastNotification
 from app.ui.dashboard.dashboard_view import DashboardView
 from app.ui.studio.studio_view import StudioView
 from app.ui.voice_library.voice_library_view import VoiceLibraryView
+from app.ui.voice_clone.voice_clone_view import VoiceCloneView
 from app.ui.audio_library.audio_library_view import AudioLibraryView
 from app.ui.history.history_view import HistoryView
 from app.ui.settings.settings_view import SettingsView
@@ -103,13 +104,15 @@ class MainWindow(QMainWindow):
         self.view_audio = AudioLibraryView(self.repository, self.audio_player, self)
         self.view_history = HistoryView(self.project_manager, self)
         self.view_settings = SettingsView(self.config, self.model_manager, self.voice_manager, self)
+        self.view_voice_clone = VoiceCloneView(self.config, self.voice_manager, self.tts_engine, self.audio_player, self)
 
-        self.stack.addWidget(self.view_dashboard)  # Index 0
-        self.stack.addWidget(self.view_studio)     # Index 1
-        self.stack.addWidget(self.view_voices)     # Index 2
-        self.stack.addWidget(self.view_audio)      # Index 3
-        self.stack.addWidget(self.view_history)    # Index 4
-        self.stack.addWidget(self.view_settings)   # Index 5
+        self.stack.addWidget(self.view_dashboard)   # Index 0
+        self.stack.addWidget(self.view_studio)      # Index 1
+        self.stack.addWidget(self.view_voices)      # Index 2
+        self.stack.addWidget(self.view_audio)       # Index 3
+        self.stack.addWidget(self.view_history)     # Index 4
+        self.stack.addWidget(self.view_settings)    # Index 5
+        self.stack.addWidget(self.view_voice_clone) # Index 6
 
         content_layout.addWidget(self.stack, 1)
 
@@ -133,6 +136,11 @@ class MainWindow(QMainWindow):
         # Voice Library navigation
         self.view_voices.voice_selected_for_studio.connect(self._on_voice_selected_from_library)
 
+        # Voice Clone navigation & global sync
+        self.view_voice_clone.voice_created.connect(lambda _vid: self._sync_custom_voices())
+        self.view_voice_clone.voice_deleted.connect(lambda _vid: self._sync_custom_voices())
+        self.view_voice_clone.voice_selected_for_studio.connect(self._on_voice_selected_from_library)
+
         # History View navigation
         self.view_history.open_project_in_studio.connect(self._open_project_in_studio)
 
@@ -147,6 +155,7 @@ class MainWindow(QMainWindow):
         self.view_audio.status_message_requested.connect(self.toast.show_message)
         self.view_history.status_message_requested.connect(self.toast.show_message)
         self.view_settings.status_message_requested.connect(self.toast.show_message)
+        self.view_voice_clone.status_message_requested.connect(self.toast.show_message)
 
     def _switch_screen(self, index: int):
         self.stack.setCurrentIndex(index)
@@ -161,6 +170,13 @@ class MainWindow(QMainWindow):
             self.view_audio.refresh()
         elif index == 4:
             self.view_history.refresh()
+        elif index == 6:
+            self.view_voice_clone.refresh()
+
+    def _sync_custom_voices(self):
+        """Refreshes Voice Library and Voice Studio dropdowns after cloning or deleting a voice."""
+        self.view_voices.refresh()
+        self.view_studio._set_language(self.view_studio._current_language)
 
     def _create_new_project(self):
         name, ok = QInputDialog.getText(self, "New Project", "Enter Project Name:", text="YouTube Video Script")

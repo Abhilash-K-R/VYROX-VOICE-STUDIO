@@ -36,12 +36,15 @@ data/generated_audio/*
 !data/generated_audio/.gitkeep
 data/projects/*
 !data/projects/.gitkeep
+data/custom_voices/*
+!data/custom_voices/.gitkeep
 
 # Large AI Model & Voice binaries (>100MB GitHub limit)
 # Note: models and voices are automatically downloaded via 'python scripts/download_models.py'
 models/*.onnx
 models/kannada/*.safetensors
 models/kannada/samples/
+models/openvoice_v2/*.pth
 !models/.gitkeep
 voices/*.bin
 !voices/.gitkeep

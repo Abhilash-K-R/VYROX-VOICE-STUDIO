@@ -3,9 +3,11 @@ Voice Manager for VYROX Voice Studio.
 Discovers, catalogs, and categorizes AI voices for English and Kannada (ಕನ್ನಡ).
 """
 import os
+import json
 import numpy as np
 from typing import List, Dict, Optional, Any
 from app.core.exceptions import VoiceNotFoundError
+from app.core.configuration import Configuration
 from app.tts.kannada_engine import KANNADA_VOICE_METADATA
 
 # Detailed voice metadata for English voices (Kokoro v1.0)
@@ -79,10 +81,39 @@ ENGLISH_VOICE_METADATA: Dict[str, Dict[str, Any]] = {
 class VoiceManager:
     """Manages voice discovery, cataloging, and retrieval across English and Kannada."""
     
-    def __init__(self, voices_dir: str):
+    def __init__(self, voices_dir: str, custom_voices_dir: Optional[str] = None):
         self.voices_dir = os.path.abspath(voices_dir)
         self.voices_bin_path = os.path.join(self.voices_dir, "voices-v1.0.bin")
+        if custom_voices_dir:
+            self.custom_voices_dir = os.path.abspath(custom_voices_dir)
+        else:
+            try:
+                self.custom_voices_dir = Configuration.get_instance().get_path("custom_voices_dir")
+            except Exception:
+                self.custom_voices_dir = os.path.abspath(os.path.join(os.path.dirname(self.voices_dir), "data", "custom_voices"))
+        os.makedirs(self.custom_voices_dir, exist_ok=True)
         self._cached_voices: Optional[List[str]] = None
+
+    def load_custom_voices(self) -> Dict[str, Dict[str, Any]]:
+        """Scans custom_voices_dir for persisted cloned voice .json profiles."""
+        custom_voices: Dict[str, Dict[str, Any]] = {}
+        if not os.path.exists(self.custom_voices_dir):
+            return custom_voices
+        for fname in sorted(os.listdir(self.custom_voices_dir)):
+            if not fname.endswith(".json"):
+                continue
+            fpath = os.path.join(self.custom_voices_dir, fname)
+            try:
+                with open(fpath, "r", encoding="utf-8") as f:
+                    meta = json.load(f)
+                v_id = meta.get("id")
+                se_path = meta.get("se_path")
+                if v_id and se_path and os.path.exists(se_path):
+                    meta["is_custom"] = True
+                    custom_voices[v_id] = meta
+            except Exception:
+                continue
+        return custom_voices
 
     def get_voices_bin_path(self) -> str:
         """Returns path to voices-v1.0.bin or raises VoiceNotFoundError."""
@@ -106,6 +137,21 @@ class VoiceManager:
         """
         voices = []
 
+        # 0. Custom Cloned Voices (OpenVoice V2)
+        custom_map = self.load_custom_voices()
+        for v_id, meta in custom_map.items():
+            lang_c = meta.get("language_code", "en")
+            if filter_language not in (None, "all"):
+                if filter_language in ("kn", "kannada") and lang_c != "kn":
+                    continue
+                if filter_language in ("en", "english") and lang_c != "en":
+                    continue
+            if filter_gender and meta.get("gender", "").lower() != filter_gender.lower():
+                continue
+            v_copy = dict(meta)
+            v_copy["display_name"] = f"🧬 {meta['name']} ({meta.get('gender', 'Male')}) - {meta.get('style', 'Cloned')}"
+            voices.append(v_copy)
+
         # 1. Kannada Voices
         if filter_language in (None, "kn", "kannada", "all"):
             for v_id, meta in KANNADA_VOICE_METADATA.items():
@@ -127,7 +173,14 @@ class VoiceManager:
         return voices
 
     def get_voice_info(self, voice_id: str) -> Dict[str, Any]:
-        """Gets metadata for any English or Kannada voice ID."""
+        """Gets metadata for any English, Kannada, or Custom Cloned voice ID."""
+        custom_map = self.load_custom_voices()
+        if voice_id in custom_map:
+            meta = custom_map[voice_id]
+            res = dict(meta)
+            res["display_name"] = f"🧬 {meta['name']} ({meta.get('gender', 'Male')})"
+            return res
+
         if voice_id in KANNADA_VOICE_METADATA:
             meta = KANNADA_VOICE_METADATA[voice_id]
             res = dict(meta)
