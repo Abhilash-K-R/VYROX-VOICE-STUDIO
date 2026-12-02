@@ -20,6 +20,7 @@ from app.tts.chunk_processor import ChunkProcessor
 from app.tts.kannada_engine import KannadaTTSEngine
 from app.tts.script_formatter import ScriptFormatter
 from app.tts.chirp3_engine import Chirp3Engine
+from app.audio.processor import AudioProcessor
 
 class CancellationToken:
     """Thread-safe cancellation flag for speech generation."""
@@ -92,6 +93,20 @@ class TTSEngine:
         v = (voice or "").lower().strip()
         return "frifri" in v
 
+    def _resolve_kokoro_voice(self, kokoro: kokoro_onnx.Kokoro, voice: str, is_frifri: bool):
+        """Returns a Kokoro voice ID or a blended embedding for 'frifri'."""
+        if not is_frifri:
+            return voice
+        try:
+            if "am_michael" in kokoro.voices and "am_onyx" in kokoro.voices:
+                return (
+                    0.75 * kokoro.get_voice_style("am_michael")
+                    + 0.25 * kokoro.get_voice_style("am_onyx")
+                ).astype(np.float32)
+        except Exception:
+            pass
+        return "am_michael"
+
     def generate_chunk(
         self,
         text: str,
@@ -102,12 +117,9 @@ class TTSEngine:
     ) -> Tuple[np.ndarray, int]:
         """Synthesizes speech for a single piece of text."""
         is_frifri = self.is_frifri_voice(voice)
-        
-        # Format text with ScriptFormatter if pause tags or frifri voice
-        if is_frifri or "[" in text:
-            cleaned = ScriptFormatter.format_script(text, naturalize=is_frifri)
-        else:
-            cleaned = TextPreprocessor.clean_text(text)
+
+        # Apply phonetic dictionary, timestamp normalization, markdown strip, and contractions
+        cleaned = ScriptFormatter.format_script(text, naturalize=is_frifri)
 
         if not cleaned:
             return np.zeros(0, dtype=np.float32), self.sample_rate
@@ -130,20 +142,17 @@ class TTSEngine:
                 print(f"[TTSEngine] Chirp 3 HD Cloud synthesis bypassed, falling back to local studio: {e}")
 
         # 2. Local Studio Synthesis (Offline)
-        # Convert any pause tags to acoustic pauses for local models
         cleaned = ScriptFormatter.convert_pause_tags_for_offline(cleaned)
 
         if detected_lang == "kn" or self.is_kannada_voice(voice):
-            # Route to Kannada Engine
             target_voice = "male" if is_frifri else voice
             return self.kannada_engine.generate_chunk(cleaned, voice=target_voice, speed=speed)
         else:
-            # Route to English Engine (Kokoro-82M)
             kokoro = self.load_model(model_name)
-            speed_clamped = max(0.5, min(2.0, float(speed)))
-            
-            # Map frifri to warm conversational male base in Kokoro
-            actual_voice = "am_michael" if is_frifri else voice
+            effective_speed = float(speed) * 0.96 if is_frifri else float(speed)
+            speed_clamped = max(0.5, min(2.0, effective_speed))
+
+            actual_voice = self._resolve_kokoro_voice(kokoro, voice, is_frifri)
             try:
                 samples, sr = kokoro.create(
                     text=cleaned,
@@ -182,10 +191,6 @@ class TTSEngine:
         os.makedirs(temp_dir, exist_ok=True)
         start_time = time.time()
         completed_audio_parts = []
-        
-        # 0.25 second pause between chunks
-        pause_samples = int(self.sample_rate * 0.25)
-        pause_array = np.zeros(pause_samples, dtype=np.float32)
 
         for i, chunk in enumerate(chunks):
             if cancellation_token and cancellation_token.is_cancelled:
@@ -222,13 +227,21 @@ class TTSEngine:
             except Exception as e:
                 print(f"Warning: Could not save chunk cache: {e}")
 
+            chunk_audio = AudioProcessor.apply_fade(
+                chunk_audio, fade_in_ms=10, fade_out_ms=15, sample_rate=sr
+            )
             completed_audio_parts.append(chunk_audio)
             if i < total_chunks - 1:
-                completed_audio_parts.append(pause_array)
+                pause_sec = float(chunk.get("pause_after_sec", 0.25))
+                if pause_sec > 0:
+                    completed_audio_parts.append(
+                        AudioProcessor.create_silence(pause_sec, self.sample_rate)
+                    )
 
-        # Concatenate all parts
+        # Concatenate all parts & apply broadcast Studio EQ + soft limiter
         if completed_audio_parts:
             final_audio = np.concatenate(completed_audio_parts)
+            final_audio = AudioProcessor.apply_studio_eq(final_audio, sample_rate=self.sample_rate)
         else:
             final_audio = np.zeros(0, dtype=np.float32)
 

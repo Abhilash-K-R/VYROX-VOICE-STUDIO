@@ -87,3 +87,56 @@ def test_frifri_kannada_speech_generation():
     assert len(audio) > 0
     assert sr == 24000
     assert isinstance(audio, np.ndarray)
+
+
+def test_phonetic_dictionary_and_timestamps():
+    raw = "Welcome to CODVEXA VYROX! At 10:00 AM IST we cover IDOR, OSINT, PCAP, Stego, CTFs, Burp Suite, TCS NQT, and HQX{abc_123} at 12:30 for hex a-f and 0-9."
+    formatted = ScriptFormatter.format_script(raw, naturalize=True)
+
+    assert "Cod-vexa Vie-rox" in formatted
+    assert "10 A M" in formatted
+    assert "I S T" in formatted
+    assert "eye-door" in formatted
+    assert "oh-sint" in formatted
+    assert "P cap" in formatted
+    assert "steg-oh" in formatted
+    assert "C T Fs" in formatted
+    assert "Burp Sweet" in formatted
+    assert "T C S N Q T" in formatted
+    assert "H Q X flag" in formatted
+    assert "12 30" in formatted
+    assert "A to F" in formatted
+    assert "0 to 9" in formatted
+
+    # Case-sensitive check: lowercase 'ist' must not become 'I S T'
+    assert "I S T" not in ScriptFormatter.apply_phonetics("Das ist gut.")
+
+
+def test_chunk_processor_pause_tags_and_paragraphs():
+    from app.tts.chunk_processor import ChunkProcessor
+    cp = ChunkProcessor(target_word_limit=40)
+    script = (
+        "Hook line [pause short] second beat [pause] third beat.\n\n"
+        "New section [pause long] closing thought."
+    )
+    chunks = cp.create_chunks(script)
+    assert len(chunks) == 5
+    assert chunks[0]["pause_after_sec"] == 0.25
+    assert chunks[1]["pause_after_sec"] == 0.50
+    assert chunks[2]["pause_after_sec"] == 0.60
+    assert chunks[3]["pause_after_sec"] == 0.85
+    assert chunks[4]["pause_after_sec"] == 0.25
+    for c in chunks:
+        assert "[pause" not in c["text"]
+
+
+def test_audio_processor_studio_eq():
+    from app.audio.processor import AudioProcessor
+    sr = 24000
+    t = np.linspace(0, 0.5, int(sr * 0.5), endpoint=False, dtype=np.float32)
+    # Loud synthetic signal with sub-bass and high-frequency content
+    sig = (0.8 * np.sin(2 * np.pi * 40 * t) + 0.8 * np.sin(2 * np.pi * 190 * t) + 0.5 * np.sin(2 * np.pi * 3500 * t)).astype(np.float32)
+    processed = AudioProcessor.apply_studio_eq(sig, sample_rate=sr)
+    assert processed.dtype == np.float32
+    assert len(processed) == len(sig)
+    assert np.max(np.abs(processed)) <= 0.892

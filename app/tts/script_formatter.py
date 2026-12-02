@@ -51,10 +51,65 @@ class ScriptFormatter:
         (r"\b[Ww]hat is\b", "what's"),
     ]
 
-    # Standard pause tags supported by Chirp 3: HD
+    # Standard pause tags supported by Chirp 3: HD and local sample-accurate pausing
     PAUSE_SHORT = "[pause short]"
     PAUSE_MEDIUM = "[pause]"
     PAUSE_LONG = "[pause long]"
+
+    # Phonetic pronunciation dictionary: (pattern, replacement, case_sensitive)
+    # Ordered longest/most-specific first so multi-word phrases match before single tokens.
+    PHONETIC_REPLACEMENTS = [
+        # Channel & Branding
+        (r"\bCODVEXA\s+VYROX\b", "Codvexa Vyrox", False),
+        (r"\bCodvexa\b", "Cod-vexa", False),
+        (r"\bVyrox\b", "Vie-rox", False),
+
+        # Multi-word & special-syntax Cybersecurity / Placement terms
+        (r"\bBurp\s+Suite\b", "Burp Sweet", False),
+        (r"\bTCS\s+NQT\b", "T C S N Q T", True),
+        (r"\bHQ(\d+)\{[^}]*\}", r"H Q \1 flag", False),
+        (r"\bHQX\{[^}]*\}", "H Q X flag", False),
+
+        # Cybersecurity & CTF Acronyms / Tools
+        (r"\bCTFs\b", "C T Fs", True),
+        (r"\bCTF\b", "C T F", True),
+        (r"\bIST\b", "I S T", True),
+        (r"\bIDOR\b", "eye-door", True),
+        (r"\bOSINT\b", "oh-sint", True),
+        (r"\bPCAP\b", "P cap", True),
+        (r"\bStego\b", "steg-oh", False),
+        (r"\bXSS\b", "X S S", True),
+        (r"\bSQLi\b", "S Q L injection", False),
+        (r"\bSSTI\b", "S S T I", True),
+        (r"\bJWT\b", "J W T", True),
+        (r"\bWireshark\b", "Wire-shark", False),
+        (r"\bexiftool\b", "ex-if-tool", False),
+        (r"\bbinwalk\b", "bin-walk", False),
+        (r"\bnmap\b", "N-map", False),
+        (r"\bcURL\b", "curl", False),
+        (r"\bDevTools\b", "Dev Tools", False),
+
+        # General Tech & Placement Terms
+        (r"\bAPIs\b", "A P Is", True),
+        (r"\bAPI\b", "A P I", True),
+        (r"\bURLs\b", "U R Ls", True),
+        (r"\bURL\b", "U R L", True),
+        (r"\bCLI\b", "C L I", True),
+        (r"\bGUI\b", "G U I", True),
+        (r"\bJSON\b", "Jay-son", True),
+        (r"\bYAML\b", "Yam-ul", True),
+        (r"\bNoSQL\b", "No S Q L", False),
+        (r"\bSQL\b", "S Q L", True),
+        (r"\bOAuth\b", "Oh-auth", False),
+        (r"\bregex\b", "reg-ex", False),
+        (r"\basync\b", "ay-sink", False),
+        (r"\bsudo\b", "soo-doo", False),
+        (r"\bchmod\b", "change-mod", False),
+        (r"\blocalhost\b", "local-host", False),
+        (r"\bNextStep\b", "Next Step", False),
+        (r"\bTCS\b", "T C S", True),
+        (r"\bBPS\b", "B P S", True),
+    ]
 
     @classmethod
     def strip_markdown(cls, text: str) -> str:
@@ -105,6 +160,17 @@ class ScriptFormatter:
         """Normalizes various user pause shorthands into standard Chirp 3: HD tags."""
         if not text:
             return ""
+
+        # Support explicit millisecond tags like [PAUSE_500ms] or [pause 850ms]
+        def _ms_to_tag(match):
+            ms = int(match.group(1))
+            if ms <= 350:
+                return cls.PAUSE_SHORT
+            if ms <= 650:
+                return cls.PAUSE_MEDIUM
+            return cls.PAUSE_LONG
+
+        text = re.sub(r"\[\s*pause[_\-\s]?(\d+)\s*ms\s*\]", _ms_to_tag, text, flags=re.IGNORECASE)
         # Short pause: [pause short], [pause-short], [short pause], [pause_short]
         text = re.sub(r"\[\s*(?:pause[_\-\s]?short|short[_\-\s]?pause)\s*\]", cls.PAUSE_SHORT, text, flags=re.IGNORECASE)
         # Long pause: [pause long], [pause-long], [long pause], [pause_long]
@@ -114,18 +180,67 @@ class ScriptFormatter:
         return text
 
     @classmethod
+    def normalize_timestamps_and_ranges(cls, text: str) -> str:
+        """
+        Converts numeric timestamps and character ranges into natural spoken phrasing:
+        - '10:00 AM' -> '10 A M', '4:30 PM' -> '4 30 P M'
+        - '10:00' -> '10 o'clock', '12:30' -> '12 30'
+        - 'a-f' / 'A-F' -> 'A to F', '0-9' -> '0 to 9'
+        """
+        if not text:
+            return ""
+
+        # 1. Timestamps with AM/PM (e.g., 10:00 AM, 4:30 pm)
+        def _replace_ampm(match):
+            hour = match.group(1)
+            minute = match.group(2)
+            meridiem = "A M" if match.group(3).upper() == "AM" else "P M"
+            if minute == "00":
+                return f"{hour} {meridiem}"
+            return f"{hour} {minute} {meridiem}"
+
+        text = re.sub(r"\b(\d{1,2}):(\d{2})\s*(AM|PM)\b", _replace_ampm, text, flags=re.IGNORECASE)
+
+        # 2. Standalone 24h / clock timestamps (e.g., 10:00, 12:30, 3:45)
+        def _replace_clock(match):
+            hour = match.group(1)
+            minute = match.group(2)
+            if minute == "00":
+                return f"{hour} o'clock"
+            return f"{hour} {minute}"
+
+        text = re.sub(r"\b(\d{1,2}):(\d{2})\b", _replace_clock, text)
+
+        # 3. Character & digit ranges (a-f, A-F, 0-9)
+        text = re.sub(r"\b([a-zA-Z])\s*-\s*([a-zA-Z])\b", lambda m: f"{m.group(1).upper()} to {m.group(2).upper()}" if m.group(1).lower() == "a" and m.group(2).lower() == "f" else m.group(0), text)
+        text = re.sub(r"\b0\s*-\s*9\b", "0 to 9", text)
+        return text
+
+    @classmethod
+    def apply_phonetics(cls, text: str) -> str:
+        """Expands acronyms, tool names, and flag patterns into TTS-friendly phonetics."""
+        if not text:
+            return ""
+        result = text
+        for pattern, replacement, case_sensitive in cls.PHONETIC_REPLACEMENTS:
+            flags = 0 if case_sensitive else re.IGNORECASE
+            result = re.sub(pattern, replacement, result, flags=flags)
+        return result
+
+    @classmethod
     def format_script(cls, text: str, naturalize: bool = True) -> str:
         """
         Complete conversational formatting pipeline:
-        1. Strips markdown and technical artifacts.
-        2. Normalizes pause tags ([pause short], [pause], [pause long]).
-        3. Optionally converts formal phrasing to spoken contractions.
+        1. Normalizes pause tags ([pause short], [pause], [pause long]).
+        2. Strips markdown and technical artifacts.
+        3. Normalizes timestamps and ranges.
+        4. Applies phonetic dictionary for acronyms and brand/tech terms.
+        5. Optionally converts formal phrasing to spoken contractions.
         """
-        # Step 1: Normalize pause tags first so markdown strip doesn't mangle them
         text = cls.normalize_pause_tags(text)
-        # Step 2: Strip markdown
         text = cls.strip_markdown(text)
-        # Step 3: Apply spoken contractions for storytelling warmth
+        text = cls.normalize_timestamps_and_ranges(text)
+        text = cls.apply_phonetics(text)
         if naturalize:
             text = cls.apply_spoken_contractions(text)
         return text
