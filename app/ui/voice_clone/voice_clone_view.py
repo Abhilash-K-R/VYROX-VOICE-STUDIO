@@ -34,9 +34,10 @@ class _CloneWorker(QThread):
     finished_meta = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, cloner: VoiceCloner, name: str, audio_path: str, lang: str, gender: str):
+    def __init__(self, cloner: VoiceCloner, engine: TTSEngine, name: str, audio_path: str, lang: str, gender: str):
         super().__init__()
         self.cloner = cloner
+        self.engine = engine
         self.name = name
         self.audio_path = audio_path
         self.lang = lang
@@ -44,11 +45,13 @@ class _CloneWorker(QThread):
 
     def run(self):
         try:
+            kokoro = self.engine.load_model() if self.lang == "en" else None
             meta = self.cloner.create_cloned_voice(
                 character_name=self.name,
                 audio_path=self.audio_path,
                 language_code=self.lang,
                 gender=self.gender,
+                kokoro=kokoro,
             )
             self.finished_meta.emit(meta)
         except Exception as e:
@@ -424,7 +427,7 @@ class VoiceCloneView(QWidget):
         lang = self.combo_lang.currentData() or "en"
         gender = self.combo_gender.currentText()
 
-        self._clone_worker = _CloneWorker(self.cloner, name, self._selected_audio_path, lang, gender)
+        self._clone_worker = _CloneWorker(self.cloner, self.engine, name, self._selected_audio_path, lang, gender)
         self._clone_worker.finished_meta.connect(self._on_clone_done)
         self._clone_worker.failed.connect(self._on_clone_failed)
         self._clone_worker.start()
@@ -434,7 +437,7 @@ class VoiceCloneView(QWidget):
         self.btn_create.setText("🧬 Create Cloned Voice")
         self.edit_char_name.clear()
         self.refresh()
-        self.status_message_requested.emit(f"Cloned voice '{meta['name']}' created!", "success")
+        self.status_message_requested.emit(f"Cloned voice created ({meta['name']}).", "success")
         self.voice_created.emit(meta["id"])
 
     def _on_clone_failed(self, err: str):

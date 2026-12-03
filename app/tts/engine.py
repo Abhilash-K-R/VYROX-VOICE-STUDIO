@@ -12,6 +12,7 @@ import soundfile as sf
 from typing import Callable, Optional, Dict, Any, List, Tuple
 import kokoro_onnx
 
+from app.core.configuration import Configuration
 from app.core.exceptions import TTSError, ModelNotFoundError, VoiceNotFoundError
 from app.tts.model_manager import ModelManager
 from app.tts.voice_manager import VoiceManager
@@ -21,6 +22,7 @@ from app.tts.kannada_engine import KannadaTTSEngine
 from app.tts.script_formatter import ScriptFormatter
 from app.tts.chirp3_engine import Chirp3Engine
 from app.tts.openvoice_converter import OpenVoiceV2Converter
+from app.tts.voice_cloner import synthesize_pitch_aligned_base
 from app.audio.processor import AudioProcessor
 
 class CancellationToken:
@@ -122,7 +124,8 @@ class TTSEngine:
         voice: str,
         speed: float = 1.0,
         model_name: str = "kokoro-v1.0.onnx",
-        language: Optional[str] = None
+        language: Optional[str] = None,
+        tau: Optional[float] = None,
     ) -> Tuple[np.ndarray, int]:
         """Synthesizes speech for a single piece of text."""
         is_frifri = self.is_frifri_voice(voice)
@@ -155,26 +158,45 @@ class TTSEngine:
 
         is_custom = (voice or "").lower().strip().startswith("custom_")
         custom_info = self.voice_manager.get_voice_info(voice) if is_custom else {}
-        base_voice = custom_info.get("base_voice", voice) if is_custom else voice
+        base_voice = custom_info.get("base_voice_id", custom_info.get("base_voice", voice)) if is_custom else voice
+
+        cfg = Configuration.get_instance()
+        use_legacy = bool(cfg.get("tts.use_legacy_clone_pipeline", False))
+        effective_tau = float(tau if tau is not None else cfg.get("tts.openvoice_tau", 0.3))
 
         if detected_lang == "kn" or self.is_kannada_voice(voice):
             target_voice = "male" if is_frifri else base_voice
             samples, sr = self.kannada_engine.generate_chunk(cleaned, voice=target_voice, speed=speed)
         else:
             kokoro = self.load_model(model_name)
-            effective_speed = float(speed) * 0.96 if is_frifri else float(speed)
-            speed_clamped = max(0.5, min(2.0, effective_speed))
+            if is_custom and not use_legacy:
+                target_f0 = float(custom_info.get("target_f0_hz", 0.0) or 0.0)
+                base_f0 = float(custom_info.get("base_f0_hz", 0.0) or 0.0)
+                try:
+                    samples, sr, _ = synthesize_pitch_aligned_base(
+                        kokoro=kokoro,
+                        text=cleaned,
+                        base_voice_id=base_voice,
+                        user_speed=speed,
+                        target_f0_hz=target_f0,
+                        base_f0_hz=base_f0,
+                    )
+                except Exception as e:
+                    raise TTSError(f"English synthesis failed on text '{text[:30]}...': {e}")
+            else:
+                effective_speed = float(speed) * 0.96 if is_frifri else float(speed)
+                speed_clamped = max(0.5, min(2.0, effective_speed))
 
-            actual_voice = self._resolve_kokoro_voice(kokoro, base_voice, is_frifri)
-            try:
-                samples, sr = kokoro.create(
-                    text=cleaned,
-                    voice=actual_voice,
-                    speed=speed_clamped,
-                    lang="en-us"
-                )
-            except Exception as e:
-                raise TTSError(f"English synthesis failed on text '{text[:30]}...': {e}")
+                actual_voice = self._resolve_kokoro_voice(kokoro, base_voice, is_frifri)
+                try:
+                    samples, sr = kokoro.create(
+                        text=cleaned,
+                        voice=actual_voice,
+                        speed=speed_clamped,
+                        lang="en-us"
+                    )
+                except Exception as e:
+                    raise TTSError(f"English synthesis failed on text '{text[:30]}...': {e}")
 
         # 3. OpenVoice V2 Tone-Color Conversion for custom_* cloned voices
         if is_custom and len(samples) > 0:
@@ -187,7 +209,13 @@ class TTSEngine:
                     "Open the Voice Clone tab to download them."
                 )
             target_se = np.load(se_path)
-            samples = self.openvoice_converter.convert_tone_color(samples, sr, target_se)
+            src_se = None
+            src_se_path = custom_info.get("src_se_path", "")
+            if not use_legacy and src_se_path and os.path.exists(src_se_path):
+                src_se = np.load(src_se_path)
+            samples = self.openvoice_converter.convert_tone_color(
+                samples, sr, target_se, src_se=src_se, tau=effective_tau
+            )
 
         return samples, sr
 

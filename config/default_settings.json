@@ -12,7 +12,9 @@
     "sample_rate": 24000,
     "chunk_word_threshold": 40,
     "pause_between_sentences_sec": 0.25,
-    "pause_between_paragraphs_sec": 0.55
+    "pause_between_paragraphs_sec": 0.55,
+    "openvoice_tau": 0.3,
+    "use_legacy_clone_pipeline": false
   },
   "audio": {
     "default_export_format": "mp3",

@@ -125,13 +125,13 @@ class PosteriorEncoder(nn.Module):
         self.enc = WN(hidden_channels, kernel_size, dilation_rate, n_layers, gin_channels=gin_channels)
         self.proj = nn.Conv1d(hidden_channels, out_channels * 2, 1)
 
-    def forward(self, x: torch.Tensor, x_lengths: torch.Tensor, g: Optional[torch.Tensor] = None):
+    def forward(self, x: torch.Tensor, x_lengths: torch.Tensor, g: Optional[torch.Tensor] = None, tau: float = 1.0):
         x_mask = torch.unsqueeze(_sequence_mask(x_lengths, x.size(2)), 1).to(x.dtype)
         x = self.pre(x) * x_mask
         x = self.enc(x, x_mask, g=g)
         stats = self.proj(x) * x_mask
         m, logs = torch.split(stats, self.out_channels, dim=1)
-        z = (m + torch.randn_like(m) * torch.exp(logs)) * x_mask
+        z = (m + torch.randn_like(m) * torch.exp(logs) * tau) * x_mask
         return z, m, logs, x_mask
 
 
@@ -361,7 +361,7 @@ class SynthesizerTrn(nn.Module):
     @torch.no_grad()
     def voice_conversion(self, y: torch.Tensor, y_lengths: torch.Tensor,
                          sid_src: torch.Tensor, sid_tgt: torch.Tensor, tau: float = 0.3) -> torch.Tensor:
-        z, m_q, logs_q, y_mask = self.enc_q(y, y_lengths, g=sid_src)
+        z, m_q, logs_q, y_mask = self.enc_q(y, y_lengths, g=sid_src, tau=tau)
         z_p = self.flow(z, y_mask, g=sid_src)
         z_hat = self.flow(z_p, y_mask, g=sid_tgt, reverse=True)
         o_hat = self.dec(z_hat * y_mask, g=sid_tgt)
@@ -383,6 +383,7 @@ class OpenVoiceV2Converter:
         self._model: Optional[SynthesizerTrn] = None
         self._lock = threading.Lock()
         self._hann_window = torch.hann_window(self.WIN_LENGTH)
+        self.model_sample_rate: int = self.TARGET_SR
 
     def is_available(self) -> bool:
         return (
@@ -406,6 +407,9 @@ class OpenVoiceV2Converter:
 
             m_cfg = hps["model"]
             d_cfg = hps["data"]
+            model_sr = int(d_cfg["sampling_rate"])
+            assert model_sr == 22050, f"Expected OpenVoice V2 sampling_rate=22050, got {model_sr}"
+            self.model_sample_rate = model_sr
             spec_channels = d_cfg["filter_length"] // 2 + 1
 
             model = SynthesizerTrn(
@@ -456,37 +460,63 @@ class OpenVoiceV2Converter:
 
     @torch.no_grad()
     def extract_speaker_embedding(self, audio: np.ndarray, sample_rate: int) -> np.ndarray:
-        """Extracts a 256-dim OpenVoice V2 speaker embedding (shape [1, 256, 1]) from mono audio."""
+        """
+        Extracts a 256-dim OpenVoice V2 speaker embedding (shape [1, 256, 1]) from mono audio.
+        Slices into overlapping 8s windows (4s hop) and averages with a plain mean (no L2 norm).
+        """
         model = self.load_model()
-        audio_22k = self.resample_audio(audio, sample_rate, self.TARGET_SR)
-        # Split into <=15s windows and average embeddings for stability
-        win_len = self.TARGET_SR * 10
-        segs = [audio_22k[i:i + win_len] for i in range(0, len(audio_22k), win_len) if len(audio_22k[i:i + win_len]) >= self.TARGET_SR]
-        if not segs:
+        audio_22k = self.resample_audio(audio, sample_rate, self.model_sample_rate)
+        win_len = self.model_sample_rate * 8
+        hop_len = self.model_sample_rate * 4
+        min_len = self.model_sample_rate * 2
+        segs = []
+        if len(audio_22k) <= win_len:
             segs = [audio_22k]
+        else:
+            for i in range(0, len(audio_22k), hop_len):
+                seg = audio_22k[i:i + win_len]
+                if len(seg) >= min_len:
+                    segs.append(seg)
+                if i + win_len >= len(audio_22k):
+                    break
+            if not segs:
+                segs = [audio_22k]
+
         embs = []
         for seg in segs:
             spec = self._compute_spectrogram(seg)
-            embs.append(model.extract_se(spec))
-        se = torch.stack(embs, dim=0).mean(dim=0)
-        return se.cpu().numpy().astype(np.float32)
+            embs.append(model.extract_se(spec).cpu().numpy())
+        return np.mean(np.stack(embs, axis=0), axis=0).astype(np.float32)
 
     @torch.no_grad()
-    def convert_tone_color(self, source_audio: np.ndarray, source_sr: int, target_se: np.ndarray, tau: float = 0.3) -> np.ndarray:
+    def convert_tone_color(
+        self,
+        source_audio: np.ndarray,
+        source_sr: int,
+        target_se: np.ndarray,
+        src_se: Optional[np.ndarray] = None,
+        tau: float = 0.3,
+    ) -> np.ndarray:
         """
-        Converts `source_audio` (at `source_sr`) to match `target_se` speaker tone color,
+        Converts `source_audio` (at `source_sr`) to match `target_se` speaker tone color
+        using `src_se` (or extracting `src_se` if None) and explicit `tau`,
         returning float32 audio resampled back to `source_sr`.
         """
         if len(source_audio) < 512:
             return source_audio
         model = self.load_model()
-        src_22k = self.resample_audio(source_audio, source_sr, self.TARGET_SR)
+        src_22k = self.resample_audio(source_audio, source_sr, self.model_sample_rate)
         spec = self._compute_spectrogram(src_22k)
         spec_len = torch.LongTensor([spec.size(-1)])
-        src_se = model.extract_se(spec)
-        tgt_se = torch.from_numpy(target_se.astype(np.float32))
-        if tgt_se.ndim == 2:
-            tgt_se = tgt_se.unsqueeze(-1)
-        out_22k = model.voice_conversion(spec, spec_len, src_se, tgt_se, tau=tau)
+        if src_se is not None:
+            src_se_t = torch.from_numpy(src_se.astype(np.float32))
+            if src_se_t.ndim == 2:
+                src_se_t = src_se_t.unsqueeze(-1)
+        else:
+            src_se_t = model.extract_se(spec)
+        tgt_se_t = torch.from_numpy(target_se.astype(np.float32))
+        if tgt_se_t.ndim == 2:
+            tgt_se_t = tgt_se_t.unsqueeze(-1)
+        out_22k = model.voice_conversion(spec, spec_len, src_se_t, tgt_se_t, tau=float(tau))
         out_np = out_22k.squeeze().cpu().numpy().astype(np.float32)
-        return self.resample_audio(out_np, self.TARGET_SR, source_sr)
+        return self.resample_audio(out_np, self.model_sample_rate, source_sr)
