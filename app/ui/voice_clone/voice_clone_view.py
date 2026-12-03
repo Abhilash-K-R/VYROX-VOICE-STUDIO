@@ -21,10 +21,12 @@ from app.audio.generator import SpeechGenerationWorker
 
 
 CALIBRATION_SCRIPT = (
-    "Hey everyone, welcome back to Codvexa Vyrox! Today, we're going to look at "
+    "Hey everyone, welcome back to Codvexa Vyrox! Today, we're going to explore "
     "how an API connects to a modern database — and why security matters from day one.\n\n"
-    "Have you ever wondered why some systems feel instant, while others slow down under load? "
-    "Take a deep breath, stay curious, and let's break down every step together clearly and calmly."
+    "Have you ever wondered why some systems respond instantly, while others slow down under load? "
+    "Whether we're inspecting JSON payloads, checking Wireshark packets, or testing authentication, "
+    "every tiny detail counts. Take a deep breath, stay curious, and let's walk through each step "
+    "together clearly, calmly, and with confidence."
 )
 
 
@@ -147,9 +149,43 @@ class VoiceCloneView(QWidget):
         top_row = QHBoxLayout()
         top_row.setSpacing(16)
 
+        card_style = (
+            "QFrame#clone-card { background-color: #161922; border: 1px solid #2A2F3D; border-radius: 12px; }"
+        )
+        input_style = (
+            "QLineEdit { background-color: #11131A; border: 1px solid #2A2F3D; border-radius: 8px; "
+            "padding: 8px 12px; color: #f0f6fc; font-size: 13px; }"
+            "QLineEdit:focus { border-color: #7C5CFF; }"
+        )
+        combo_style = (
+            "QComboBox { background-color: #11131A; border: 1px solid #2A2F3D; border-radius: 8px; "
+            "padding: 8px 30px 8px 12px; color: #f0f6fc; font-size: 13px; min-height: 20px; }"
+            "QComboBox:hover, QComboBox:focus { border-color: #7C5CFF; }"
+            "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; "
+            "width: 26px; border-left: 1px solid #2A2F3D; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }"
+            "QComboBox::down-arrow { width: 0px; height: 0px; border-left: 5px solid transparent; "
+            "border-right: 5px solid transparent; border-top: 6px solid #c9d1d9; }"
+            "QComboBox QAbstractItemView { background-color: #161922; border: 1px solid #2A2F3D; "
+            "selection-background-color: #2A2F3D; color: #f0f6fc; padding: 4px; }"
+        )
+        sec_btn_style = (
+            "QPushButton { background-color: #1E222E; border: 1px solid #2A2F3D; border-radius: 8px; "
+            "padding: 7px 14px; color: #e6edf3; font-weight: 600; font-size: 12px; }"
+            "QPushButton:hover { background-color: #2A2F3D; border-color: #7C5CFF; color: #ffffff; }"
+            "QPushButton:disabled { background-color: #141720; border-color: #222633; color: #565e6d; }"
+        )
+        primary_btn_style = (
+            "QPushButton { background-color: #7C5CFF; border: 1px solid #967DFF; border-radius: 8px; "
+            "padding: 10px 18px; color: #ffffff; font-weight: 700; font-size: 14px; }"
+            "QPushButton:hover { background-color: #8D70FF; border-color: #B09EFF; }"
+            "QPushButton:pressed { background-color: #6545E5; }"
+            "QPushButton:disabled { background-color: #2A2F3D; border-color: #363C4E; color: #8b949e; }"
+        )
+
         # Left Card: 30s Calibration Script
         script_card = QFrame()
-        script_card.setProperty("class", "card")
+        script_card.setObjectName("clone-card")
+        script_card.setStyleSheet(card_style)
         s_layout = QVBoxLayout(script_card)
         s_layout.setContentsMargins(16, 16, 16, 16)
         s_layout.setSpacing(10)
@@ -158,6 +194,7 @@ class VoiceCloneView(QWidget):
         lbl_s = QLabel("1. Read Aloud (~30s Calibration Script)")
         lbl_s.setProperty("class", "heading-2")
         self.btn_copy_script = QPushButton("📋 Copy Script")
+        self.btn_copy_script.setStyleSheet(sec_btn_style)
         self.btn_copy_script.setCursor(Qt.CursorShape.PointingHandCursor)
         s_hdr.addWidget(lbl_s)
         s_hdr.addStretch()
@@ -172,14 +209,15 @@ class VoiceCloneView(QWidget):
         self.txt_calibration = QPlainTextEdit()
         self.txt_calibration.setPlainText(CALIBRATION_SCRIPT)
         self.txt_calibration.setReadOnly(True)
-        self.txt_calibration.setMinimumHeight(140)
-        self.txt_calibration.setStyleSheet("font-size: 14px; line-height: 1.5; background-color: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 10px;")
+        self.txt_calibration.setMinimumHeight(155)
+        self.txt_calibration.setStyleSheet("font-size: 14px; line-height: 1.5; background-color: #11131A; border: 1px solid #2A2F3D; border-radius: 8px; padding: 12px; color: #e6edf3;")
         s_layout.addWidget(self.txt_calibration)
         top_row.addWidget(script_card, 1)
 
         # Right Card: Upload & Create Character
         form_card = QFrame()
-        form_card.setProperty("class", "card")
+        form_card.setObjectName("clone-card")
+        form_card.setStyleSheet(card_style)
         f_layout = QVBoxLayout(form_card)
         f_layout.setContentsMargins(16, 16, 16, 16)
         f_layout.setSpacing(10)
@@ -189,12 +227,16 @@ class VoiceCloneView(QWidget):
         f_layout.addWidget(lbl_f)
 
         file_row = QHBoxLayout()
+        file_row.setSpacing(8)
         self.edit_audio_path = QLineEdit()
         self.edit_audio_path.setPlaceholderText("Select .wav or .mp3 recording (20–45 sec)...")
         self.edit_audio_path.setReadOnly(True)
+        self.edit_audio_path.setStyleSheet(input_style)
         self.btn_browse = QPushButton("📂 Browse...")
+        self.btn_browse.setStyleSheet(sec_btn_style)
         self.btn_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_play_sample = QPushButton("▶ Play")
+        self.btn_play_sample.setStyleSheet(sec_btn_style)
         self.btn_play_sample.setEnabled(False)
         self.btn_play_sample.setCursor(Qt.CursorShape.PointingHandCursor)
         file_row.addWidget(self.edit_audio_path, 1)
@@ -205,6 +247,7 @@ class VoiceCloneView(QWidget):
         f_layout.addWidget(QLabel("Custom Character Name:"))
         self.edit_char_name = QLineEdit()
         self.edit_char_name.setPlaceholderText("e.g., abhi_studio or vyrox_host")
+        self.edit_char_name.setStyleSheet(input_style)
         f_layout.addWidget(self.edit_char_name)
 
         meta_row = QHBoxLayout()
@@ -212,14 +255,16 @@ class VoiceCloneView(QWidget):
         lang_col = QVBoxLayout()
         lang_col.addWidget(QLabel("Language:"))
         self.combo_lang = QComboBox()
-        self.combo_lang.addItem("🇺🇸 English (en)", "en")
-        self.combo_lang.addItem("🇮🇳 Kannada (kn)", "kn")
+        self.combo_lang.addItem("English (en)", "en")
+        self.combo_lang.addItem("Kannada (kn)", "kn")
+        self.combo_lang.setStyleSheet(combo_style)
         lang_col.addWidget(self.combo_lang)
 
         gender_col = QVBoxLayout()
         gender_col.addWidget(QLabel("Voice Gender:"))
         self.combo_gender = QComboBox()
         self.combo_gender.addItems(["Male", "Female"])
+        self.combo_gender.setStyleSheet(combo_style)
         gender_col.addWidget(self.combo_gender)
 
         meta_row.addLayout(lang_col, 1)
@@ -229,7 +274,7 @@ class VoiceCloneView(QWidget):
         f_layout.addStretch()
 
         self.btn_create = QPushButton("🧬 Create Cloned Voice")
-        self.btn_create.setProperty("class", "btn-primary")
+        self.btn_create.setStyleSheet(primary_btn_style)
         self.btn_create.setFixedHeight(42)
         self.btn_create.setCursor(Qt.CursorShape.PointingHandCursor)
         f_layout.addWidget(self.btn_create)
@@ -239,7 +284,8 @@ class VoiceCloneView(QWidget):
 
         # Saved Cloned Voices Section
         saved_card = QFrame()
-        saved_card.setProperty("class", "card")
+        saved_card.setObjectName("clone-card")
+        saved_card.setStyleSheet(card_style)
         saved_layout = QVBoxLayout(saved_card)
         saved_layout.setContentsMargins(16, 16, 16, 16)
         saved_layout.setSpacing(10)
