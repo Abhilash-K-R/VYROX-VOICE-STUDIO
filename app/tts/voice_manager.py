@@ -100,7 +100,7 @@ class VoiceManager:
         if not os.path.exists(self.custom_voices_dir):
             return custom_voices
         for fname in sorted(os.listdir(self.custom_voices_dir)):
-            if not fname.endswith(".json"):
+            if not fname.endswith(".json") or fname == "base_f0_cache.json":
                 continue
             fpath = os.path.join(self.custom_voices_dir, fname)
             try:

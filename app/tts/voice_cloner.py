@@ -102,14 +102,14 @@ def synthesize_pitch_aligned_base(
     return shifted, int(sr), r
 
 
-def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> float:
+def estimate_median_f0_with_tracker(audio: np.ndarray, sr: int, gender: str = "Male") -> Tuple[float, str]:
     """
-    Estimates median voiced fundamental frequency (F0 in Hz).
+    Estimates median voiced fundamental frequency (F0 in Hz) and returns `(f0_hz, tracker_name)`.
     Prefers `librosa.pyin` or `pyworld` if installed; otherwise uses normalized
     autocorrelation with voiced-energy gating and an octave-jump rejection guard.
     """
     if len(audio) < int(sr * 0.1):
-        return 125.0 if gender == "Male" else 210.0
+        return (125.0 if gender == "Male" else 210.0), "fallback_short"
 
     fmin = 70.0 if gender == "Male" else 130.0
     fmax = 300.0 if gender == "Male" else 450.0
@@ -124,7 +124,7 @@ def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> floa
         valid = f0[voiced_flag & ~np.isnan(f0)]
         valid = valid[(valid >= fmin) & (valid <= fmax)]
         if len(valid) > 0:
-            return float(np.median(valid))
+            return float(np.median(valid)), "librosa.pyin"
     except Exception:
         pass
 
@@ -135,7 +135,7 @@ def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> floa
         f0, _ = pw.harvest(x64, sr, f0_floor=fmin, f0_ceil=fmax)
         valid = f0[(f0 >= fmin) & (f0 <= fmax)]
         if len(valid) > 0:
-            return float(np.median(valid))
+            return float(np.median(valid)), "pyworld"
     except Exception:
         pass
 
@@ -143,12 +143,12 @@ def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> floa
     win_len = int(sr * 0.04)
     hop_len = int(sr * 0.01)
     if len(audio) < win_len:
-        return fallback_f0
+        return fallback_f0, "autocorrelation_guarded"
 
     min_lag = max(1, int(sr / fmax))
     max_lag = min(win_len - 1, int(sr / fmin))
     if max_lag <= min_lag:
-        return fallback_f0
+        return fallback_f0, "autocorrelation_guarded"
 
     rms_vals = []
     frames = []
@@ -159,7 +159,7 @@ def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> floa
         frames.append(frame)
 
     if not rms_vals:
-        return fallback_f0
+        return fallback_f0, "autocorrelation_guarded"
 
     rms_thresh = max(1e-4, float(np.percentile(rms_vals, 35)) * 0.8)
     hann = np.hanning(win_len).astype(np.float32)
@@ -190,15 +190,21 @@ def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> floa
             f0_candidates.append(hz)
 
     if not f0_candidates:
-        return fallback_f0
+        return fallback_f0, "autocorrelation_guarded"
 
     # Octave-jump rejection guard: reject ~2x or ~0.5x outliers relative to local median
     arr = np.array(f0_candidates, dtype=np.float64)
     med = float(np.median(arr))
     guarded = arr[(arr >= 0.65 * med) & (arr <= 1.55 * med)]
     if len(guarded) > 0:
-        return float(np.median(guarded))
-    return med
+        return float(np.median(guarded)), "autocorrelation_guarded"
+    return med, "autocorrelation_guarded"
+
+
+def estimate_median_f0(audio: np.ndarray, sr: int, gender: str = "Male") -> float:
+    """Estimates median voiced fundamental frequency (F0 in Hz)."""
+    f0_hz, _ = estimate_median_f0_with_tracker(audio, sr, gender=gender)
+    return f0_hz
 
 
 class VoiceCloner:
@@ -267,11 +273,14 @@ class VoiceCloner:
         target_f0_hz: float,
         gender: str = "Male",
         cache_path: Optional[str] = None,
+        voices_mtime: str = "0",
+        expected_tracker: Optional[str] = None,
     ) -> Tuple[str, float]:
         """
         Dynamically scans all matching-gender speaker keys in `voices-v1.0.bin`
         (`am_*`/`bm_*` for Male, `af_*`/`bf_*` for Female), measures each candidate's
         median F0 across 3 calibration sentences, and selects the closest base voice.
+        Cache keys use `"{tracker}|{voices_mtime}|{voice_id}"`.
         """
         prefixes = ("am_", "bm_") if gender == "Male" else ("af_", "bf_")
         candidates = sorted([k for k in kokoro.voices.keys() if k.startswith(prefixes)])
@@ -279,33 +288,34 @@ class VoiceCloner:
             fallback = "am_michael" if gender == "Male" else "af_bella"
             return fallback, (125.0 if gender == "Male" else 210.0)
 
-        cache_data: Dict[str, Dict[str, float]] = {}
+        cache_data: Dict[str, float] = {}
         if cache_path and os.path.exists(cache_path):
             try:
                 with open(cache_path, "r", encoding="utf-8") as f:
-                    cache_data = json.load(f)
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    # Only accept flat string-keyed entries ("{tracker}|{mtime}|{vid}": float)
+                    cache_data = {k: float(v) for k, v in loaded.items() if isinstance(v, (int, float)) and "|" in k}
             except Exception:
                 cache_data = {}
 
-        gender_cache = cache_data.setdefault(gender, {})
         cache_dirty = False
-
         best_id = candidates[0]
         best_f0 = 125.0 if gender == "Male" else 210.0
         best_diff = float("inf")
+        active_tracker = expected_tracker
 
+        scan_text = " ".join(BASE_SCAN_SENTENCES)
         for vid in candidates:
-            if vid in gender_cache:
-                med_f0 = float(gender_cache[vid])
+            cache_key = f"{active_tracker}|{voices_mtime}|{vid}" if active_tracker else None
+            if cache_key and cache_key in cache_data:
+                med_f0 = float(cache_data[cache_key])
             else:
-                clips = []
-                sr_val = 24000
-                for sent in BASE_SCAN_SENTENCES:
-                    audio, sr_val = kokoro.create(text=sent, voice=vid, speed=1.0, lang="en-us")
-                    clips.append(audio)
-                combined = np.concatenate(clips)
-                med_f0 = estimate_median_f0(combined, sr_val, gender=gender)
-                gender_cache[vid] = round(med_f0, 2)
+                combined, sr_val = kokoro.create(text=scan_text, voice=vid, speed=1.0, lang="en-us")
+                med_f0, measured_tracker = estimate_median_f0_with_tracker(combined, sr_val, gender=gender)
+                active_tracker = measured_tracker
+                cache_key = f"{active_tracker}|{voices_mtime}|{vid}"
+                cache_data[cache_key] = round(med_f0, 2)
                 cache_dirty = True
 
             diff = abs(med_f0 - target_f0_hz)
@@ -382,7 +392,8 @@ class VoiceCloner:
 
         # 1. Reference tgt_se (plain mean over overlapping windows, NO pitch shift, NO L2 norm)
         tgt_se = self.converter.extract_speaker_embedding(audio, sr)
-        target_f0_hz = round(estimate_median_f0(audio, sr, gender=norm_gender), 2)
+        raw_target_f0, f0_tracker = estimate_median_f0_with_tracker(audio, sr, gender=norm_gender)
+        target_f0_hz = round(raw_target_f0, 2)
 
         se_path = os.path.join(self.custom_voices_dir, f"{voice_id}_se.npy")
         np.save(se_path, tgt_se)
@@ -394,9 +405,16 @@ class VoiceCloner:
         src_se_path = ""
 
         if lang_code == "en" and kokoro is not None:
-            cache_file = os.path.join(self.openvoice_dir, "base_f0_cache.json")
+            cache_file = os.path.join(self.custom_voices_dir, "base_f0_cache.json")
+            voices_bin = os.path.join(os.path.dirname(self.models_dir), "voices", "voices-v1.0.bin")
+            voices_mtime = str(int(os.path.getmtime(voices_bin))) if os.path.exists(voices_bin) else "0"
             base_voice_id, base_f0_hz = self.select_best_base_voice(
-                kokoro=kokoro, target_f0_hz=target_f0_hz, gender=norm_gender, cache_path=cache_file
+                kokoro=kokoro,
+                target_f0_hz=target_f0_hz,
+                gender=norm_gender,
+                cache_path=cache_file,
+                voices_mtime=voices_mtime,
+                expected_tracker=f0_tracker,
             )
             pitch_ratio_r = round(compute_pitch_ratio(target_f0_hz, base_f0_hz), 6)
             src_se = self._compute_eager_src_se(
@@ -407,6 +425,11 @@ class VoiceCloner:
             )
             src_se_path = os.path.join(self.custom_voices_dir, f"{voice_id}_src_se.npy")
             np.save(src_se_path, src_se)
+
+        print(
+            f"[VoiceCloner] Created '{voice_id}' | f0_tracker={f0_tracker} | "
+            f"base={base_voice_id} ({base_f0_hz} Hz) -> target={target_f0_hz} Hz | r={pitch_ratio_r}"
+        )
 
         meta: Dict[str, Any] = {
             "id": voice_id,
@@ -426,6 +449,7 @@ class VoiceCloner:
             "base_f0_hz": base_f0_hz,
             "target_f0_hz": target_f0_hz,
             "pitch_ratio_r": pitch_ratio_r,
+            "f0_tracker": f0_tracker,
             "source_duration_sec": duration_sec,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }

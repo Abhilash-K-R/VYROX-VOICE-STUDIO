@@ -105,8 +105,15 @@ def test_voice_cloner_create_persist_synthesize_and_delete():
         assert os.path.exists(meta["se_path"])
         assert os.path.exists(meta["src_se_path"])
         assert meta["base_voice_id"].startswith(("am_", "bm_"))
+        assert meta["f0_tracker"] in ("librosa.pyin", "pyworld", "autocorrelation_guarded")
         assert 2.0 ** (-4.0 / 12.0) <= meta["pitch_ratio_r"] <= 2.0 ** (4.0 / 12.0)
         assert os.path.exists(os.path.join(custom_dir, "custom_abhi_studio.json"))
+        cache_file = os.path.join(custom_dir, "base_f0_cache.json")
+        assert os.path.exists(cache_file)
+        import json
+        with open(cache_file, "r", encoding="utf-8") as cf:
+            cache_keys = list(json.load(cf).keys())
+        assert any(k.startswith(f"{meta['f0_tracker']}|") for k in cache_keys)
 
         # Verify VoiceManager discovers the persisted custom voice
         vm = VoiceManager("voices", custom_voices_dir=custom_dir)

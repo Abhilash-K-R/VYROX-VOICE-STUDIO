@@ -423,7 +423,8 @@ class VoiceCloneView(QWidget):
             return
 
         self.btn_create.setEnabled(False)
-        self.btn_create.setText("Extracting Voiceprint...")
+        self.btn_create.setText("Analyzing pitch & building speaker profile...")
+        self.status_message_requested.emit("Analyzing pitch & building speaker profile...", "info")
         lang = self.combo_lang.currentData() or "en"
         gender = self.combo_gender.currentText()
 
