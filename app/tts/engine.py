@@ -289,9 +289,15 @@ class TTSEngine:
             if i < total_chunks - 1:
                 pause_sec = float(chunk.get("pause_after_sec", 0.25))
                 if pause_sec > 0:
-                    completed_audio_parts.append(
-                        AudioProcessor.create_silence(pause_sec, self.sample_rate)
-                    )
+                    use_breath = bool(Configuration.get_instance().get("tts.enable_breath_pauses", True))
+                    if use_breath:
+                        completed_audio_parts.append(
+                            AudioProcessor.create_breath_pause(pause_sec, self.sample_rate, seed=100 + i)
+                        )
+                    else:
+                        completed_audio_parts.append(
+                            AudioProcessor.create_silence(pause_sec, self.sample_rate)
+                        )
 
         # Concatenate all parts & apply broadcast Studio EQ + soft limiter
         if completed_audio_parts:

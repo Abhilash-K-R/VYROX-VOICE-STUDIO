@@ -44,6 +44,54 @@ class AudioProcessor:
         return np.zeros(samples, dtype=np.float32)
 
     @staticmethod
+    def create_breath_pause(
+        duration_sec: float,
+        sample_rate: int = 24000,
+        seed: int = 42,
+    ) -> np.ndarray:
+        """
+        Generates a natural pause segment. For pauses >= 0.45s ([pause], paragraph break,
+        [pause long]), embeds a subtle, warm band-limited (~450-2200 Hz, -38 dB) soft inhale
+        right before the next sentence; shorter pauses remain pure silence.
+        """
+        total_samples = int(duration_sec * sample_rate)
+        if total_samples <= 0:
+            return np.zeros(0, dtype=np.float32)
+
+        buf = np.zeros(total_samples, dtype=np.float32)
+        if duration_sec < 0.45:
+            return buf
+
+        breath_len = min(int(0.18 * sample_rate), int(total_samples * 0.5))
+        tail_gap = min(int(0.045 * sample_rate), total_samples - breath_len)
+        start_idx = max(0, total_samples - breath_len - tail_gap)
+        if breath_len < 64:
+            return buf
+
+        rng = np.random.default_rng(seed)
+        noise = rng.standard_normal(breath_len).astype(np.float64)
+
+        # Shape into warm vocal-tract inhale (450-2200 Hz) with zero harsh hiss
+        bp_sos = signal.butter(2, [450.0, 2200.0], btype="bandpass", fs=sample_rate, output="sos")
+        shaped = signal.sosfilt(bp_sos, noise)
+
+        # Smooth asymmetric rise/decay envelope
+        rise_len = int(breath_len * 0.6)
+        fall_len = breath_len - rise_len
+        rise = np.sin(np.linspace(0.0, np.pi / 2.0, rise_len)) ** 2
+        fall = np.cos(np.linspace(0.0, np.pi / 2.0, fall_len)) ** 2
+        env = np.concatenate([rise, fall])
+        shaped *= env
+
+        peak = float(np.max(np.abs(shaped)))
+        if peak > 0:
+            # Subtle ~ -38 dB inhale amplitude
+            shaped = (shaped / peak) * 0.0125
+
+        buf[start_idx:start_idx + breath_len] = shaped.astype(np.float32)
+        return buf
+
+    @staticmethod
     def concatenate_segments(segments: List[np.ndarray], pause_duration: float = 0.25, sample_rate: int = 24000) -> np.ndarray:
         """Concatenates multiple audio chunks with natural pauses between them."""
         if not segments:

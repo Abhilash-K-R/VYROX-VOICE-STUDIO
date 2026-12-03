@@ -85,3 +85,20 @@ def test_audio_player_controls(qapp):
 
     import shutil
     shutil.rmtree(temp_dir)
+
+
+def test_audio_processor_breath_pause():
+    # Short pause (< 0.45s) remains pure silence
+    short_p = AudioProcessor.create_breath_pause(0.25, sample_rate=24000)
+    assert len(short_p) == 6000
+    assert np.max(np.abs(short_p)) == 0.0
+
+    # Medium/long pause (>= 0.45s) contains subtle soft inhale before next sentence
+    med_p = AudioProcessor.create_breath_pause(0.50, sample_rate=24000, seed=7)
+    assert len(med_p) == 12000
+    assert med_p.dtype == np.float32
+    peak = float(np.max(np.abs(med_p)))
+    assert 0.002 < peak < 0.03
+    # Leading and trailing edges are quiet
+    assert np.max(np.abs(med_p[:1000])) == 0.0
+    assert np.max(np.abs(med_p[-500:])) == 0.0

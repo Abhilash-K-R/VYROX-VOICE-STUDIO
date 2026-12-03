@@ -74,7 +74,8 @@ class Configuration:
                 "pause_between_sentences_sec": 0.25,
                 "pause_between_paragraphs_sec": 0.55,
                 "openvoice_tau": 0.3,
-                "use_legacy_clone_pipeline": False
+                "use_legacy_clone_pipeline": False,
+                "enable_breath_pauses": True
             },
             "audio": {
                 "default_export_format": "mp3",

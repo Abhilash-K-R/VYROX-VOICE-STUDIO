@@ -14,7 +14,8 @@
     "pause_between_sentences_sec": 0.25,
     "pause_between_paragraphs_sec": 0.55,
     "openvoice_tau": 0.3,
-    "use_legacy_clone_pipeline": false
+    "use_legacy_clone_pipeline": false,
+    "enable_breath_pauses": true
   },
   "audio": {
     "default_export_format": "mp3",
